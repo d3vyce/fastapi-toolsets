@@ -246,9 +246,10 @@ class Database:
         inner_lifespan = app.router.lifespan_context
 
         @asynccontextmanager
-        async def _composed(app_: Any) -> AsyncGenerator[None, None]:
-            async with self.lifespan(app_), inner_lifespan(app_):
-                yield
+        async def _composed(app_: Any) -> AsyncGenerator[Any, None]:
+            # Pass the inner state on: FastAPI keeps lifespan dependencies in it.
+            async with self.lifespan(app_), inner_lifespan(app_) as state:
+                yield state
 
         app.router.lifespan_context = _composed
 

@@ -4,7 +4,7 @@ import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
-from typing import Any, Self
+from typing import Annotated, Any, Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -205,6 +205,45 @@ class TestConstruction:
                 pass
             disposed.assert_awaited_once()
         await db.engine.dispose()
+
+    @pytest.mark.anyio
+    async def test_install_keeps_the_lifespan_state(self):
+        @asynccontextmanager
+        async def user_lifespan(app):
+            yield {"model": "loaded"}
+
+        db = Database(DATABASE_URL)
+        app = FastAPI(lifespan=user_lifespan)
+        db.install(app)
+
+        @app.get("/model")
+        async def model(request: Request):
+            return {"model": request.state.model}
+
+        async with create_async_client(app, lifespan=True) as client:
+            response = await client.get("/model")
+
+        assert response.json() == {"model": "loaded"}
+
+    @pytest.mark.anyio
+    async def test_install_keeps_lifespan_dependencies(self):
+        async def shared_client():
+            yield "shared"
+
+        db = Database(DATABASE_URL)
+        app = FastAPI()
+        db.install(app)
+
+        @app.get("/client")
+        async def client_route(
+            value: Annotated[str, Depends(shared_client, scope="lifespan")],
+        ):
+            return {"client": value}
+
+        async with create_async_client(app, lifespan=True) as client:
+            response = await client.get("/client")
+
+        assert response.json() == {"client": "shared"}
 
 
 class TestSessionExecutionOptions:
