@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import (
     BigInteger,
     DateTime,
+    Enum,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Time,
+    Uuid,
     and_,
     select,
 )
@@ -2273,7 +2275,12 @@ class TestFilterBy:
             (Integer(), "-2147483649", False),
             (BigInteger(), str(2**63 - 1), True),
             (BigInteger(), str(2**63), False),
-            (Numeric(5, 2), "999.994", True),
+            (Numeric(5, 2), "999.99", True),
+            (Numeric(5, 2), "1.230", True),
+            (Numeric(5, 2), "1.235", False),
+            (Numeric(5), "1.5", False),
+            (Numeric(5), "0.000", True),
+            (Numeric(), "1.2345", True),
             (Numeric(5, 2), "-999.995", False),
             (Numeric(5, 2), "Infinity", False),
             (Numeric(), "1e400", True),
@@ -2284,6 +2291,10 @@ class TestFilterBy:
             (DateTime(timezone=True), "2024-01-01T00:00:00", False),
             (Time(), "10:00:00Z", False),
             (Time(timezone=True), "10:00:00", False),
+            (Enum("alpha", "beta", name="kind"), "alpha", True),
+            (Enum("alpha", "beta", name="kind"), "gamma", False),
+            (Uuid(as_uuid=False), "9bcff59b-e95d-43a6-935e-b63a81a6b367", True),
+            (Uuid(as_uuid=False), "not-a-uuid", False),
         ],
     )
     def test_values_must_fit_the_column(self, col_type, value, fits):
