@@ -70,8 +70,12 @@ async def wait_for_row_change(
         if isinstance(bind, AsyncConnection) and bind.in_transaction()
         else "conditional_savepoint"
     )
+    # Carry the session's execution options over, e.g. ``schema_translate_map``.
     watcher = AsyncSession(
-        bind=bind, expire_on_commit=False, join_transaction_mode=join_mode
+        bind=bind,
+        expire_on_commit=False,
+        join_transaction_mode=join_mode,
+        execution_options=session.sync_session.execution_options,
     )
     try:
 

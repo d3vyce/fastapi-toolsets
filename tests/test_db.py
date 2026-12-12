@@ -418,8 +418,103 @@ _PG_LOCK_NAMES = {
 }
 
 
+_NAMES_SCHEMA = "ft_names_schema"
+_TENANT_SCHEMA = "ft_names_tenant"
+_TENANT_OPTIONS = {"schema_translate_map": {None: _TENANT_SCHEMA}}
+
+
+class _NamesBase(DeclarativeBase):
+    pass
+
+
+class _ReservedName(_NamesBase):
+    """A reserved word as table name, in its own schema."""
+
+    __tablename__ = "order"
+    __table_args__ = {"schema": _NAMES_SCHEMA}
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+class _MixedCaseName(_NamesBase):
+    __tablename__ = "FtMixedCase"
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+class _TranslatedBase(DeclarativeBase):
+    pass
+
+
+class _Translated(_TranslatedBase):
+    """Created both in ``public`` and in the tenant schema."""
+
+    __tablename__ = "ft_translated"
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+
+@asynccontextmanager
+async def _named_tables(engine: AsyncEngine) -> AsyncGenerator[None, None]:
+    """Create the ``_NamesBase`` and ``_TranslatedBase`` tables for the block."""
+    async with engine.begin() as conn:
+        for schema in (_NAMES_SCHEMA, _TENANT_SCHEMA):
+            await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema}"))
+        await conn.run_sync(_NamesBase.metadata.create_all)
+        await conn.run_sync(_TranslatedBase.metadata.create_all)
+        tenant_conn = await conn.execution_options(**_TENANT_OPTIONS)
+        await tenant_conn.run_sync(_TranslatedBase.metadata.create_all)
+    try:
+        yield
+    finally:
+        async with engine.begin() as conn:
+            await conn.run_sync(_NamesBase.metadata.drop_all)
+            await conn.run_sync(_TranslatedBase.metadata.drop_all)
+            for schema in (_NAMES_SCHEMA, _TENANT_SCHEMA):
+                await conn.execute(text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
+
+
+async def _locked_tables(session: AsyncSession) -> set[tuple[str, str]]:
+    """``(schema, table)`` pairs this session's backend holds ACCESS EXCLUSIVE on."""
+    result = await session.execute(
+        text(
+            "SELECT n.nspname, c.relname FROM pg_locks l "
+            "JOIN pg_class c ON c.oid = l.relation "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE l.pid = pg_backend_pid() AND l.mode = 'AccessExclusiveLock' "
+            "AND c.relkind = 'r'"
+        )
+    )
+    return {(row[0], row[1]) for row in result}
+
+
 class TestLockTables:
     """Table locks on a dedicated session (committed at exit) or the caller's own."""
+
+    @pytest.mark.anyio
+    async def test_quotes_names_and_keeps_the_schema(self, engine):
+        """A reserved word, a mixed-case name and a table schema all lock."""
+        db = Database(engine=engine)
+        async with _named_tables(engine):
+            async with db.lock_tables(
+                [_ReservedName, _MixedCaseName], mode=LockMode.ACCESS_EXCLUSIVE
+            ) as session:
+                assert await _locked_tables(session) == {
+                    (_NAMES_SCHEMA, "order"),
+                    ("public", "FtMixedCase"),
+                }
+
+    @pytest.mark.parametrize("on_caller", [False, True], ids=["dedicated", "caller"])
+    @pytest.mark.anyio
+    async def test_honours_the_sessions_schema_translate_map(self, engine, on_caller):
+        """The lock lands on the translated table, not the ``public`` one."""
+        db = Database(engine=engine, session_execution_options=_TENANT_OPTIONS)
+        async with _named_tables(engine), db.session() as caller:
+            async with db.lock_tables(
+                [_Translated],
+                session=caller if on_caller else None,
+                mode=LockMode.ACCESS_EXCLUSIVE,
+            ) as session:
+                assert await _locked_tables(session) == {
+                    (_TENANT_SCHEMA, "ft_translated")
+                }
 
     @pytest.mark.parametrize("mode", list(LockMode), ids=[m.name for m in LockMode])
     @pytest.mark.anyio
@@ -735,6 +830,19 @@ def _failing_second_get() -> Any:
 class TestWaitForRowChange:
     """Polling a row from a throwaway session bound to the caller's engine."""
 
+    @pytest.mark.anyio
+    async def test_polls_with_the_sessions_execution_options(self, engine):
+        """The watcher keeps ``schema_translate_map``, so it finds a tenant row."""
+        db = Database(engine=engine, session_execution_options=_TENANT_OPTIONS)
+        async with _named_tables(engine), db.session() as session:
+            session.add(_Translated(id=7))
+            await session.commit()
+
+            with pytest.raises(TimeoutError):
+                await wait_for_row_change(
+                    session, _Translated, 7, interval=0.05, timeout=0.1
+                )
+
     @pytest.mark.parametrize(
         ("columns", "expected"),
         [
@@ -996,6 +1104,36 @@ class TestTestingHelpers:
             pass
 
         await cleanup_tables(db_session, EmptyBase)
+
+    @pytest.mark.anyio
+    async def test_cleanup_tables_keeps_the_schema(self, engine):
+        """A table schema and the session's ``schema_translate_map`` both apply."""
+        tenant_db = Database(engine=engine, session_execution_options=_TENANT_OPTIONS)
+        async with _named_tables(engine):
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text(f'INSERT INTO {_NAMES_SCHEMA}."order" VALUES (1)')
+                )
+                for schema in ("public", _TENANT_SCHEMA):
+                    await conn.execute(
+                        text(f"INSERT INTO {schema}.ft_translated VALUES (1)")
+                    )
+
+            async with Database(engine=engine).session() as session:
+                await cleanup_tables(session, _NamesBase)
+            async with tenant_db.session() as session:
+                await cleanup_tables(session, _TranslatedBase)
+
+            async with engine.connect() as conn:
+                counts = [
+                    (await conn.execute(text(f"SELECT count(*) FROM {t}"))).scalar_one()
+                    for t in (
+                        f'{_NAMES_SCHEMA}."order"',
+                        f"{_TENANT_SCHEMA}.ft_translated",
+                        "public.ft_translated",
+                    )
+                ]
+            assert counts == [0, 0, 1]
 
 
 class _LocalBase(DeclarativeBase):

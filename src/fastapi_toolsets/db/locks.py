@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
+from .._orm import TablesStatement
 from ..exceptions import LockTimeoutError, PoolExhaustedError
 
 _SessionT = TypeVar("_SessionT", bound=AsyncSession)
@@ -87,7 +88,9 @@ def lock_tables(
     """
     table_names = ",".join(table.__tablename__ for table in tables)
     set_timeout = text(f"SET LOCAL lock_timeout='{timeout}'")
-    acquire = text(f"LOCK {table_names} IN {mode.value} MODE")
+    acquire = TablesStatement(
+        "LOCK", [table.__table__ for table in tables], f"IN {mode.value} MODE"
+    )
 
     def _translate(e: BaseException) -> None:
         if isinstance(e, sa_exc.TimeoutError):

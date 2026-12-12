@@ -4,6 +4,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
+from .._orm import TablesStatement
+
 
 async def create_database(
     db_name: str,
@@ -64,6 +66,7 @@ async def cleanup_tables(
     if not tables:
         return
 
-    table_names = ", ".join(f'"{t.name}"' for t in tables)
-    await session.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
+    await session.execute(
+        TablesStatement("TRUNCATE", tables, "RESTART IDENTITY CASCADE")
+    )
     await session.commit()
