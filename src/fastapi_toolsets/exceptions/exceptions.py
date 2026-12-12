@@ -247,6 +247,17 @@ class InvalidOrderFieldError(ApiException):
         )
 
 
+class InvalidCursorError(ApiException):
+    """Raised when a pagination cursor cannot be decoded for this resource."""
+
+    api_error = ApiError(
+        code=422,
+        msg="Invalid Cursor",
+        desc="The pagination cursor is malformed or does not fit this resource.",
+        err_code="CURSOR-422",
+    )
+
+
 class PoolExhaustedError(ApiException):
     """HTTP 503 - Database connection pool is exhausted."""
 

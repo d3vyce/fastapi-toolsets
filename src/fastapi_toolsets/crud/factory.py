@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import inspect
 import json
+import math
 import uuid as uuid_module
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from sqlalchemy import (
     Uuid,
     and_,
     func,
+    or_,
     select,
     tuple_,
 )
@@ -51,7 +53,7 @@ from .._orm import (
     loaded_relationships,
 )
 from ..db import transaction
-from ..exceptions import InvalidOrderFieldError, NotFoundError
+from ..exceptions import InvalidCursorError, InvalidOrderFieldError, NotFoundError
 from ..schemas import (
     CursorPaginatedResponse,
     CursorPagination,
@@ -71,7 +73,9 @@ from ..types import (
     SearchFieldType,
 )
 from .search import (
+    _INTEGER_BITS,
     SearchConfig,
+    _numeric_limit,
     apply_search_joins,
     build_filter_by,
     build_search_plan,
@@ -107,17 +111,57 @@ def _encode_cursor(
     key: Sequence[Any] = (),
 ) -> str:
     """Encode a cursor value, its row's tiebreak key and direction as URL-safe base64."""
-    payload: dict[str, Any] = {"val": str(value), "dir": direction}
+    raw = None if value is None else str(value)
+    payload: dict[str, Any] = {"val": raw, "dir": direction}
     if key:
         payload["key"] = [str(v) for v in key]
     return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
 
 
-def _decode_cursor(cursor: str) -> tuple[str, list[str] | None, _CursorDirection]:
+def _decode_cursor(
+    cursor: str,
+) -> tuple[str | None, list[str] | None, _CursorDirection]:
     """Decode a URL-safe base64 cursor string into ``(raw_value, raw_key, direction)``."""
     padded = cursor + "=" * (-len(cursor) % 4)
     payload = json.loads(base64.urlsafe_b64decode(padded).decode())
-    return payload["val"], payload.get("key"), _CursorDirection(payload["dir"])
+    if not isinstance(payload, dict):
+        raise TypeError("A cursor holds an object")
+    value, key = payload["val"], payload.get("key")
+    if not (value is None or isinstance(value, str)) or not (
+        key is None or (isinstance(key, list) and all(isinstance(k, str) for k in key))
+    ):
+        raise TypeError("A cursor holds strings")
+    return value, key, _CursorDirection(payload["dir"])
+
+
+def _keyset_filter(
+    column: Any,
+    tiebreak: Sequence[Any],
+    value: Any,
+    key: tuple[Any, ...] | None,
+    *,
+    prev: bool,
+) -> tuple[Any, Any]:
+    """Rows past the cursor row, in an order putting NULL *column* values last.
+
+    Returns the filter, and the NULL rows when they follow it apart, else None.
+    """
+    is_null = column.is_(None)
+    if value is None:
+        if key is None:
+            raise ValueError("A NULL cursor value needs a key")
+        # Inside the NULL group only the key orders rows.
+        keys = key_expr(tiebreak)
+        bound = key if len(key) > 1 else key[0]
+        if prev:
+            return or_(column.is_not(None), and_(is_null, keys < bound)), None
+        return and_(is_null, keys > bound), None
+    # Without a key (unique column, or a cursor from before keys) resume on the value.
+    lhs, rhs = (tuple_(column, *tiebreak), (value, *key)) if key else (column, value)
+    if prev:
+        # A comparison with NULL is never true, so NULL rows stay behind.
+        return lhs < rhs, None
+    return lhs > rhs, is_null if column.property.columns[0].nullable else None
 
 
 def _page_size_query(default: int, max_size: int) -> int:
@@ -136,28 +180,62 @@ def _page_size_query(default: int, max_size: int) -> int:
     )
 
 
+def _check_cursor_type(col_type: Any) -> None:
+    """Raise ``ValueError`` unless a cursor can carry a *col_type* value."""
+    if not isinstance(col_type, (Integer, Uuid, DateTime, Date, Float, Numeric)):
+        raise ValueError(  # noqa: TRY004
+            f"Unsupported cursor column type: {type(col_type).__name__!r}. "
+            "Supported types: Integer, BigInteger, SmallInteger, Uuid, "
+            "DateTime, Date, Float, Numeric."
+        )
+
+
 def _parse_cursor_value(raw_val: str, col_type: Any) -> Any:
     """Parse a raw cursor string value back into the appropriate Python type."""
+    _check_cursor_type(col_type)
     if isinstance(col_type, Integer):
-        return int(raw_val)
+        number = int(raw_val)
+        bits = next((b for t, b in _INTEGER_BITS if isinstance(col_type, t)), 32)
+        if not -(2 ** (bits - 1)) <= number < 2 ** (bits - 1):
+            raise ValueError(f"{number} does not fit a {bits}-bit integer")
+        return number
     if isinstance(col_type, Uuid):
         return uuid_module.UUID(raw_val)
     if isinstance(col_type, DateTime):
-        return datetime.fromisoformat(raw_val)
+        moment = datetime.fromisoformat(raw_val)
+        if (moment.tzinfo is not None) != bool(col_type.timezone):
+            raise ValueError(f"{raw_val!r} does not match the column's timezone")
+        return moment
     if isinstance(col_type, Date):
         return date.fromisoformat(raw_val)
-    if isinstance(col_type, (Float, Numeric)):
-        return Decimal(raw_val)
-    raise ValueError(
-        f"Unsupported cursor column type: {type(col_type).__name__!r}. "
-        "Supported types: Integer, BigInteger, SmallInteger, Uuid, "
-        "DateTime, Date, Float, Numeric."
-    )
+    number = Decimal(raw_val)
+    if number.is_snan():
+        raise ValueError("A signaling NaN is no cursor value")
+    if number.is_finite():
+        if isinstance(col_type, Float):
+            as_float = float(number)
+            if math.isinf(as_float) or (as_float == 0 and number != 0):
+                raise ValueError(f"{number} does not fit a double precision column")
+        # Postgres numeric: 131072 digits before the point, 16383 after.
+        elif cast(int, number.as_tuple().exponent) < -16383 or (
+            number != 0 and number.adjusted() >= 131072
+        ):
+            raise ValueError("The value does not fit a numeric column")
+    precision = getattr(col_type, "precision", None)
+    # Float counts its precision in binary digits, Numeric in decimal ones.
+    if not isinstance(col_type, Float) and precision is not None:
+        limit = _numeric_limit(precision, col_type.scale or 0)
+        if number.is_infinite() or (number.is_finite() and abs(number) >= limit):
+            raise ValueError(f"{number} does not fit the numeric column")
+    return number
 
 
 def _parse_key_value(raw_val: str, col_type: Any) -> Any:
     """Parse a raw tiebreak key value, which unlike a cursor value may be a string."""
     if isinstance(col_type, String):
+        if "\x00" in raw_val:
+            raise ValueError("Postgres text cannot hold a NUL character")
+        raw_val.encode()  # A lone surrogate cannot be sent to Postgres.
         return raw_val
     return _parse_cursor_value(raw_val, col_type)
 
@@ -331,7 +409,8 @@ class AsyncCrud(Generic[ModelType]):
     ) -> list[QueryableAttribute[Any]]:
         """The primary key columns ordering rows that share a *cursor_column* value."""
         column = cursor_column.property.columns[0]
-        if _is_unique(column):
+        # A unique column may still hold many NULLs.
+        if _is_unique(column) and not column.nullable:
             return []
         return [a for a in cls._pk_attrs() if a.property.columns[0] is not column]
 
@@ -1944,52 +2023,78 @@ class AsyncCrud(Generic[ModelType]):
 
         # The cursor only positions the page: facets describe the whole result.
         direction = _CursorDirection.NEXT
+        keyset: Any = None
+        null_group: Any = None
         if cursor is not None:
-            raw_val, raw_key, direction = _decode_cursor(cursor)
-            col_type = cursor_column.property.columns[0].type
-            cursor_val: Any = _parse_cursor_value(raw_val, col_type)
-            # Without a key (unique column, or a cursor from before keys) resume on the value.
-            bound: Any = cursor_column
-            if tiebreak and raw_key is not None:
-                bound = tuple_(cursor_column, *tiebreak)
-                cursor_val = (
-                    cursor_val,
-                    *(
+            column = cursor_column.property.columns[0]
+            _check_cursor_type(column.type)
+            try:
+                raw_val, raw_key, direction = _decode_cursor(cursor)
+                if raw_val is None and not column.nullable:
+                    raise ValueError("The cursor column holds no NULL")
+                cursor_val: Any = (
+                    None
+                    if raw_val is None
+                    else _parse_cursor_value(raw_val, column.type)
+                )
+                key: tuple[Any, ...] | None = None
+                if tiebreak and raw_key is not None:
+                    key = tuple(
                         _parse_key_value(v, a.property.columns[0].type)
                         for v, a in zip(raw_key, tiebreak, strict=True)
-                    ),
+                    )
+                keyset, null_group = _keyset_filter(
+                    cursor_column,
+                    tiebreak,
+                    cursor_val,
+                    key,
+                    prev=direction is _CursorDirection.PREV,
                 )
-            if direction is _CursorDirection.PREV:
-                plan.filters.append(bound < cursor_val)
-            else:
-                plan.filters.append(bound > cursor_val)
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                ArithmeticError,
+                RecursionError,
+            ) as exc:
+                # A cursor is client input: one it did not get from us is a 422.
+                raise InvalidCursorError() from exc
 
-        q = select(cls.model)
-        q = _apply_joins(q, joins, outer_join)
-        q = apply_search_joins(q, [*plan.joins, *(order_joins or [])])
-        if plan.filters:
-            q = q.where(and_(*plan.filters))
-        if resolved := cls._resolve_load_options(load_options):
-            q = q.options(*resolved)
-
-        # Cursor column then key is always the primary sort; reverse direction for prev traversal
+        # Cursor column then key is always the primary sort; reverse direction for prev traversal.
+        # Postgres sorts NULLs last ascending and first descending, as the cursor expects.
         order_clauses: list[Any] = [
             col.desc() if direction is _CursorDirection.PREV else col
             for col in (cursor_column, *tiebreak)
         ]
         if order_by is not None:
             order_clauses.append(order_by)
-        q = q.order_by(*order_clauses)
+
+        async def fetch(condition: Any, limit: int) -> list[ModelType]:
+            q = select(cls.model)
+            q = _apply_joins(q, joins, outer_join)
+            q = apply_search_joins(q, [*plan.joins, *(order_joins or [])])
+            conditions = (
+                plan.filters if condition is None else [*plan.filters, condition]
+            )
+            if conditions:
+                q = q.where(and_(*conditions))
+            if resolved := cls._resolve_load_options(load_options):
+                q = q.options(*resolved)
+            return await cls._fetch_page(
+                session,
+                q.order_by(*order_clauses),
+                repeats=_repeats_rows(joins, plan.joins, order_joins),
+                order_clauses=order_clauses,
+                limit=limit,
+                load_options=load_options,
+            )
 
         # One extra row detects whether another page exists in this direction.
-        raw_items = await cls._fetch_page(
-            session,
-            q,
-            repeats=_repeats_rows(joins, plan.joins, order_joins),
-            order_clauses=order_clauses,
-            limit=items_per_page + 1,
-            load_options=load_options,
-        )
+        raw_items = await fetch(keyset, items_per_page + 1)
+        if null_group is not None and len(raw_items) <= items_per_page:
+            # The NULL rows come next. Read apart: in an OR with the keyset,
+            # Postgres could not use the (column, key) index.
+            raw_items += await fetch(null_group, items_per_page + 1 - len(raw_items))
         has_more = len(raw_items) > items_per_page
         items_page = raw_items[:items_per_page]
 

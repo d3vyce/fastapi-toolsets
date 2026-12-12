@@ -1,5 +1,6 @@
 """Tests for pagination, search, facets, filter_by, ordering and the params dependencies."""
 
+import base64
 import datetime
 import decimal
 import inspect
@@ -58,6 +59,7 @@ from fastapi_toolsets.crud.search import (
 )
 from fastapi_toolsets.exceptions import (
     ApiException,
+    InvalidCursorError,
     InvalidOrderFieldError,
     NoSearchableFieldsError,
 )
@@ -116,6 +118,7 @@ from .conftest import (
     created_tables,
     post_tags,
     raises_if,
+    selects,
 )
 
 # Models only compiled to SQL, never created in the database.
@@ -195,6 +198,22 @@ class _Ranked(_LocalBase):
     score: Mapped[int]
     rank: Mapped[int] = mapped_column(unique=True)
     code: Mapped[int]
+
+
+class _Sparse(_LocalBase):
+    __tablename__ = "sparse"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    score: Mapped[int | None]
+    rank: Mapped[int | None] = mapped_column(unique=True)
+
+
+class _Measure(_LocalBase):
+    __tablename__ = "measures"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    amount: Mapped[decimal.Decimal] = mapped_column(Numeric)
+    ratio: Mapped[float] = mapped_column(Float)
 
 
 class _Ticket(_LocalBase):
@@ -684,6 +703,195 @@ class TestCursorPaginate:
 
         assert forward == ["a", "b", "c", "d"]
         assert [t.code for t in back.data] == ["b", "c"]
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("size", [1, 2, 3, 10])
+    @pytest.mark.parametrize(
+        ("column", "joined"), [("score", False), ("score", True), ("rank", False)]
+    )
+    async def test_null_cursor_values_come_last_both_ways(
+        self, engine, column, joined, size
+    ):
+        cursor_column = getattr(_Sparse, column)
+        crud = CrudFactory(_Sparse, cursor_column=cursor_column)
+        values = {
+            "score": [2, None, 1, None, 2, 3, None],
+            "rank": [5, None, 1, None, 3, 2, None],
+        }[column]
+        expected = sorted(
+            range(1, len(values) + 1),
+            key=lambda i: (values[i - 1] is None, values[i - 1] or 0, i),
+        )
+        other = aliased(_Sparse)
+        # A raw join counts as repeating rows, which pages by grouped keys.
+        joins: Any = [(other, other.id == _Sparse.id)] if joined else None
+
+        async def page(cursor: str | None) -> Any:
+            return await crud.cursor_paginate(
+                session,
+                cursor=cursor,
+                joins=joins,
+                items_per_page=size,
+                schema=_NodeRead,
+            )
+
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            session.add_all(
+                _Sparse(id=i, **{column: v}) for i, v in enumerate(values, start=1)
+            )
+            await session.commit()
+
+            forward: list[list[int]] = []
+            current = await page(None)
+            forward.append([n.id for n in current.data])
+            while current.pagination.next_cursor is not None:
+                current = await page(current.pagination.next_cursor)
+                forward.append([n.id for n in current.data])
+            backward: list[list[int]] = []
+            while current.pagination.prev_cursor is not None:
+                current = await page(current.pagination.prev_cursor)
+                backward.append([n.id for n in current.data])
+
+        assert [i for ids in forward for i in ids] == expected
+        assert backward == forward[-2::-1]
+
+    @pytest.mark.anyio
+    async def test_a_forward_page_reads_the_null_rows_apart(self, engine):
+        """No IS NULL in the keyset, so a ``(column, pk)`` index serves it."""
+        crud = CrudFactory(_Sparse, cursor_column=_Sparse.score)
+
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            session.add_all(
+                _Sparse(id=i, score=v) for i, v in enumerate([1, 2, 3, None], start=1)
+            )
+            await session.commit()
+
+            first = await crud.cursor_paginate(
+                session, items_per_page=1, schema=_NodeRead
+            )
+            with capture_sql(engine) as within:
+                second = await crud.cursor_paginate(
+                    session,
+                    cursor=first.pagination.next_cursor,
+                    items_per_page=1,
+                    schema=_NodeRead,
+                )
+            with capture_sql(engine) as crossing:
+                last = await crud.cursor_paginate(
+                    session,
+                    cursor=second.pagination.next_cursor,
+                    items_per_page=2,
+                    schema=_NodeRead,
+                )
+
+        assert [n.id for n in second.data] == [2]
+        assert [n.id for n in last.data] == [3, 4]
+        assert last.pagination.next_cursor is None
+        assert ["IS NULL" in sql for sql in selects(within)] == [False]
+        assert ["IS NULL" in sql for sql in selects(crossing)] == [False, True]
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("column", "payload"),
+        [
+            (_Sparse.score, b"\xff\xfe"),
+            (_Sparse.score, b"{}"),
+            (_Sparse.score, b"[]"),
+            (_Sparse.score, b'{"val": "1", "dir": "sideways"}'),
+            (_Sparse.score, b'{"val": ["1"], "dir": "next"}'),
+            (_Sparse.score, b'{"val": "one", "dir": "next"}'),
+            (_Sparse.score, b'{"val": "99999999999", "dir": "next"}'),
+            (_Sparse.score, b'{"val": "1", "dir": "next", "key": ["1", "2"]}'),
+            (_Sparse.score, b'{"val": "1", "dir": "next", "key": [1]}'),
+            (_Sparse.score, b'{"val": null, "dir": "next"}'),
+            (_Counter.value, b'{"val": null, "dir": "next", "key": ["1"]}'),
+            (_Ticket.priority, b'{"val": "1", "dir": "next", "key": ["a\\u0000"]}'),
+            (_Ticket.priority, b'{"val": "1", "dir": "next", "key": ["\\ud800"]}'),
+            (_Sparse.score, b"[" * 100_000 + b"]" * 100_000),
+        ],
+        ids=[
+            "not-utf8",
+            "no-value",
+            "not-an-object",
+            "direction",
+            "value-type",
+            "value",
+            "out-of-range",
+            "key-length",
+            "key-type",
+            "null-without-key",
+            "null-in-a-required-column",
+            "nul-in-a-string-key",
+            "surrogate-in-a-string-key",
+            "too-deep",
+        ],
+    )
+    async def test_a_tampered_cursor_raises(self, engine, column, payload):
+        crud = CrudFactory(column.class_, cursor_column=column)
+        cursor = base64.urlsafe_b64encode(payload).decode().rstrip("=")
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            with pytest.raises(InvalidCursorError):
+                await crud.cursor_paginate(session, cursor=cursor, schema=_NodeRead)
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("crud", "value", "valid"),
+        [
+            (ProductNumericCursorCrud, "12345678.99", True),
+            (ProductNumericCursorCrud, "NaN", True),
+            (ProductNumericCursorCrud, "123456789", False),
+            (ProductNumericCursorCrud, "Infinity", False),
+            (ProductNumericCursorCrud, "sNaN", False),
+            (EventDateTimeCursorCrud, "2024-01-01 00:00:00", True),
+            (EventDateTimeCursorCrud, "2024-01-01 00:00:00+01:00", False),
+        ],
+    )
+    async def test_a_cursor_value_must_fit_the_column(
+        self, db_session, crud, value, valid
+    ):
+        key = [str(uuid.uuid4())]
+        cursor = _encode_cursor(value, key=key)
+
+        with raises_if(InvalidCursorError, not valid):
+            await crud.cursor_paginate(db_session, cursor=cursor, schema=ProductRead)
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("column", "value", "valid"),
+        [
+            (_Measure.amount, "9" * 131072 + ".5", True),
+            (_Measure.amount, "1e-16383", True),
+            (_Measure.amount, "1e131072", False),
+            (_Measure.amount, "1e999999", False),
+            (_Measure.amount, "1e-16384", False),
+            (_Measure.ratio, "1e308", True),
+            (_Measure.ratio, "5e-324", True),
+            (_Measure.ratio, "Infinity", True),
+            (_Measure.ratio, "1e309", False),
+            (_Measure.ratio, "-1e309", False),
+            (_Measure.ratio, "1e-330", False),
+        ],
+    )
+    async def test_a_cursor_exponent_must_fit_the_column(
+        self, engine, column, value, valid
+    ):
+        crud = CrudFactory(_Measure, cursor_column=column)
+        cursor = _encode_cursor(value, key=["1"])
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            with raises_if(InvalidCursorError, not valid):
+                await crud.cursor_paginate(session, cursor=cursor, schema=_NodeRead)
 
     @pytest.mark.anyio
     async def test_cursor_without_a_key_resumes_on_the_value(self, db_session):

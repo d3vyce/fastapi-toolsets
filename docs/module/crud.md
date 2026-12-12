@@ -285,6 +285,8 @@ The [`cursor_paginate`](../reference/crud.md#fastapi_toolsets.crud.factory.Async
 
 Pass `next_cursor` as the `cursor` query parameter on the next request to advance to the next page. `prev_cursor` is set on pages 2+ and points back to the first item of the current page. Both are `null` when there is no adjacent page.
 
+A cursor that cannot be decoded, or whose value does not fit the cursor column, raises [`InvalidCursorError`](../reference/exceptions.md#fastapi_toolsets.exceptions.exceptions.InvalidCursorError) (HTTP 422).
+
 #### Choosing a cursor column
 
 The cursor column is set once on [`CrudFactory`](../reference/crud.md#fastapi_toolsets.crud.factory.CrudFactory) via the `cursor_column` parameter. Pages follow its order, so pick a column whose order is meaningful to clients:
@@ -294,6 +296,8 @@ The cursor column is set once on [`CrudFactory`](../reference/crud.md#fastapi_to
 - Timestamps
 
 The column does not have to be unique. When it is not (no primary key, unique constraint or unique index on it alone), rows sharing a value are ordered by primary key and the cursor carries that key too, so rows created in the same microsecond are never skipped. A composite `(cursor_column, pk)` index serves this order.
+
+The column may be nullable. Rows whose value is `NULL` come last, after every other value, ordered by primary key; `prev_cursor` walks back through them in the same order. The cursor of a nullable column always carries the primary key, even when the column is unique, since a unique column can hold many `NULL`s.
 
 !!! warning
     Random UUID v4 PKs are **not** suitable as cursor columns: pages come back in random order, and rows inserted later land on pages already read.
