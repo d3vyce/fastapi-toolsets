@@ -3,9 +3,12 @@
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from sqlalchemy import Table, tuple_
+from sqlalchemy import FromClause, Table, tuple_
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Mapper
+from sqlalchemy.sql.base import Executable
+from sqlalchemy.sql.elements import ClauseElement
 
 
 def key_expr(columns: Sequence[Any]) -> Any:
@@ -50,3 +53,27 @@ def loaded_relationships(obj: Any) -> set[str]:
         for rel in state.mapper.relationships
         if rel.key not in unloaded and rel.lazy not in ("dynamic", "write_only")
     }
+
+
+class TablesStatement(Executable, ClauseElement):
+    """``{prefix} {tables} {suffix}`` with the table names rendered by the dialect.
+
+    Names are quoted and schema-qualified, and ``schema_translate_map`` applies.
+    """
+
+    inherit_cache = False
+
+    def __init__(
+        self, prefix: str, tables: Sequence[FromClause], suffix: str = ""
+    ) -> None:
+        self.prefix = prefix
+        self.tables = list(tables)
+        self.suffix = suffix
+
+
+@compiles(TablesStatement)
+def _compile_tables_statement(
+    element: TablesStatement, compiler: Any, **kw: Any
+) -> str:
+    names = ", ".join(compiler.preparer.format_table(t) for t in element.tables)
+    return " ".join(p for p in (element.prefix, names, element.suffix) if p)
