@@ -282,6 +282,7 @@ class AsyncCrud(Generic[ModelType]):
     m2m_fields: ClassVar[M2MFieldType | None] = None
     default_load_options: ClassVar[Sequence[ExecutableOption] | None] = None
     cursor_column: ClassVar[Any | None] = None
+    _added_search_pk: ClassVar[Any | None] = None
 
     @classmethod
     def __init_subclass__(cls, **kwargs: Any) -> None:
@@ -296,6 +297,7 @@ class AsyncCrud(Generic[ModelType]):
         raw_fields: Sequence[SearchFieldType] | None = cls.__dict__.get(
             "searchable_fields", None
         )
+        cls._added_search_pk = None
         if raw_fields is None:
             cls.searchable_fields = [pk_col]
         else:
@@ -303,6 +305,7 @@ class AsyncCrud(Generic[ModelType]):
                 not isinstance(f, tuple) and f.key == pk_key for f in raw_fields
             ):
                 cls.searchable_fields = [pk_col, *raw_fields]
+                cls._added_search_pk = pk_col if raw_fields else None
 
     @classmethod
     def _pk_attrs(cls: type[Self]) -> list[QueryableAttribute[Any]]:
@@ -559,11 +562,26 @@ class AsyncCrud(Generic[ModelType]):
         fb_filters, fb_joins = cls._prepare_filter_by(
             filter_by, facet_fields, other_joins=other_joins
         )
+        default_fields = cls.searchable_fields
+        if (
+            cls._added_search_pk is not None
+            and isinstance(search, SearchConfig)
+            and search.match_mode == "all"
+            and search.fields is None
+            # The params dependencies pass the class-level list on.
+            and (search_fields is None or search_fields is cls.searchable_fields)
+            and search_column is None
+        ):
+            # The key was added for "any" searches, "all" must not require it.
+            default_fields = [
+                f for f in default_fields or () if f is not cls._added_search_pk
+            ]
+            search_fields = None
         plan = build_search_plan(
             cls.model,
             search or "",
             search_fields,
-            cls.searchable_fields,
+            default_fields,
             search_column,
             other_joins=[*other_joins, *fb_joins],
         )
@@ -816,6 +834,12 @@ class AsyncCrud(Generic[ModelType]):
             else [],
         }
 
+        def set_order(result: dict[str, Any], field: Any, direction: str) -> None:
+            if isinstance(field, tuple):
+                result["order_joins"] = list(field[:-1])
+                field = field[-1]
+            result["order_by"] = field.asc() if direction == "asc" else field.desc()
+
         async def dependency(**kwargs: Any) -> dict[str, Any]:
             result: dict[str, Any] = dict(fixed)
             for name in pagination_param_names:
@@ -845,18 +869,12 @@ class AsyncCrud(Generic[ModelType]):
                 else:
                     field = order_field_map[order_by_val]
                 if field is not None:
-                    if isinstance(field, tuple):
-                        col = field[-1]
-                        result["order_by"] = (
-                            col.asc() if order_dir == "asc" else col.desc()
-                        )
-                        result["order_joins"] = list(field[:-1])
-                    else:
-                        result["order_by"] = (
-                            field.asc() if order_dir == "asc" else field.desc()
-                        )
+                    set_order(result, field, order_dir)
                 else:
                     result["order_by"] = None
+            elif order and default_order_field is not None:
+                # No order fields to pick from, so the default always applies.
+                set_order(result, default_order_field, default_order)
 
             return result
 
