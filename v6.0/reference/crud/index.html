@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
@@ -15,6 +17,8 @@
         <link rel="canonical" href="https://fastapi-toolsets.d3vyce.fr/v6.0/reference/crud/">
       
       
+      
+      
         <link rel="prev" href="../cli/">
       
       
@@ -25,7 +29,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.0.62">
+      <meta name="generator" content="zensical-0.1.6">
     
     
       
@@ -36,12 +40,13 @@
       
         
       
-      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.ce62732f.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
       
         
           
         
-        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.812a03bb.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
       
       
 
@@ -60,7 +65,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -87,14 +92,11 @@
     
     <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
     <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
-    <label class="md-overlay" for="__drawer" aria-label="Navigation"></label>
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
     <div data-md-component="skip">
-      
-        
-        <a href="#crud" class="md-skip">
-          Skip to content
-        </a>
-      
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
     </div>
     <div data-md-component="announce">
       
@@ -115,9 +117,10 @@
   <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
 
     </a>
-    <label class="md-header__button md-icon" for="__drawer" aria-label="Navigation">
+    <label class="md-header__button md-icon" for="__drawer">
       
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
     </label>
     <div class="md-header__title" data-md-component="header-title">
       <div class="md-header__ellipsis">
@@ -142,7 +145,7 @@
     
     
     
-    <input class="md-option" data-md-color-media="none" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
     
       <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -152,7 +155,7 @@
     
     
     
-    <input class="md-option" data-md-color-media="none" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
     
       <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
@@ -169,9 +172,10 @@
     
       
       
-        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+        <label class="md-header__button md-icon" for="__search">
           
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
         </label>
         <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
   <button type="button" class="md-search__button">
@@ -528,18 +532,19 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_2">
-            <span class="md-nav__icon md-icon"></span>
-            
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
   
   Modules
 
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
               
                 
+                  
   
   
   
@@ -563,10 +568,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -590,10 +595,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -617,10 +622,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -644,10 +649,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -671,10 +676,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -698,10 +703,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -725,10 +730,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -752,10 +757,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -779,10 +784,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -806,10 +811,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -833,10 +838,11 @@
     </li>
   
 
+                
               
-            
-          </ul>
-        </nav>
+            </ul>
+          </nav>
+        
       
     </li>
   
@@ -911,18 +917,19 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
-          <label class="md-nav__title" for="__nav_3">
-            <span class="md-nav__icon md-icon"></span>
-            
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
   
   Reference
 
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
               
                 
+                  
   
   
   
@@ -946,10 +953,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
     
@@ -1257,10 +1264,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1284,10 +1291,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1311,10 +1318,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1338,10 +1345,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1365,10 +1372,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1392,10 +1399,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1419,10 +1426,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1446,10 +1453,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1473,10 +1480,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1500,10 +1507,11 @@
     </li>
   
 
+                
               
-            
-          </ul>
-        </nav>
+            </ul>
+          </nav>
+        
       
     </li>
   
@@ -1553,18 +1561,19 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_4">
-            <span class="md-nav__icon md-icon"></span>
-            
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
   
   Examples
 
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
               
                 
+                  
   
   
   
@@ -1588,10 +1597,11 @@
     </li>
   
 
+                
               
-            
-          </ul>
-        </nav>
+            </ul>
+          </nav>
+        
       
     </li>
   
@@ -1649,18 +1659,19 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_5">
-            <span class="md-nav__icon md-icon"></span>
-            
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
   
   Migration
 
-          </label>
-          <ul class="md-nav__list" data-md-scrollfix>
-            
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
               
                 
+                  
   
   
   
@@ -1684,10 +1695,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1711,10 +1722,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1738,10 +1749,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1765,10 +1776,10 @@
     </li>
   
 
-              
-            
+                
               
                 
+                  
   
   
   
@@ -1792,10 +1803,11 @@
     </li>
   
 
+                
               
-            
-          </ul>
-        </nav>
+            </ul>
+          </nav>
+        
       
     </li>
   
@@ -2193,8 +2205,10 @@
 
               
               <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
                 
                   
+
   
   
     
@@ -2202,7 +2216,10 @@
     
     <a href="https://github.com/d3vyce/fastapi-toolsets/raw/master/docs/reference/crud.md" title="View source of this page" class="md-content__button md-icon">
       
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-code-2" viewBox="0 0 24 24"><path d="M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"/><path d="M14 2v5a1 1 0 0 0 1 1h5M5 16l-3 3 3 3M9 22l3-3-3-3"/></svg>
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-code-2" viewBox="0 0 24 24"><path d="M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"/><path d="M14 2v5a1 1 0 0 0 1 1h5M5 16l-3 3 3 3M9 22l3-3-3-3"/></svg>
+      </span>
+      <span class="md-visually-hidden">View source of this page</span>
     </a>
   
 
@@ -2232,7 +2249,7 @@
 
     <div class="doc doc-contents first">
             <p class="doc doc-class-bases">
-              Bases: <code><a class="autorefs autorefs-external" title="typing.Generic" href="https://docs.python.org/3/library/typing.html#typing.Generic">Generic</a>[<span title="fastapi_toolsets.types.ModelType">ModelType</span>]</code></p>
+              Bases: <code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Generic&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Generic">Generic</a>[<span title="fastapi_toolsets.types.ModelType">ModelType</span>]</code></p>
 
 
 
@@ -2311,7 +2328,7 @@
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2493,7 +2510,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2577,7 +2594,7 @@ Omit (or pass <code>None</code>) to start from the beginning.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2626,7 +2643,7 @@ tables.</p>
                 <code>load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2697,7 +2714,7 @@ its primary key tiebreak, which already order rows fully.</p>
                 <code>search_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2729,7 +2746,7 @@ its primary key tiebreak, which already order rows fully.</p>
                 <code>order_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2745,7 +2762,7 @@ its primary key tiebreak, which already order rows fully.</p>
                 <code>facet_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2778,7 +2795,7 @@ its primary key tiebreak, which already order rows fully.</p>
                 <code>filter_by</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <span title="pydantic.BaseModel">BaseModel</span> | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <span title="pydantic.BaseModel">BaseModel</span> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2822,7 +2839,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2842,7 +2859,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
 
 
 <h3 id="fastapi_toolsets.crud.factory.AsyncCrud.cursor_paginate_params" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">cursor_paginate_params</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">default_page_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_page_size</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">include_facets</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">filter</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">facet_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">order_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order_field</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order</span><span class="o">=</span><span class="s1">&#39;asc&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">cursor_paginate_params</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">default_page_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_page_size</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">include_facets</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">filter</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">facet_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">order_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order_field</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order</span><span class="o">=</span><span class="s1">'asc'</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -2968,7 +2985,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>search_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -2984,7 +3001,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>facet_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3000,7 +3017,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>order_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3016,7 +3033,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>default_order_field</code>
             </td>
             <td>
-                  <code><span title="sqlalchemy.orm.QueryableAttribute">QueryableAttribute</span>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><span title="sqlalchemy.orm.QueryableAttribute">QueryableAttribute</span>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3032,7 +3049,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>default_order</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="typing.Literal" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;asc&#39;, &#39;desc&#39;]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Literal&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;asc&#39;, &#39;desc&#39;]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3058,7 +3075,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
       <tbody>
           <tr class="doc-section-item">
 <td></td>            <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Callable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="collections.abc.Awaitable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Callable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Awaitable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3068,7 +3085,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
           </tr>
           <tr class="doc-section-item">
 <td><code>into</code></td>            <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Callable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="collections.abc.Awaitable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Callable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Awaitable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3149,7 +3166,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3260,7 +3277,7 @@ response envelope.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3409,7 +3426,7 @@ response envelope.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3473,7 +3490,7 @@ response envelope.</p>
                 <code>load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3533,7 +3550,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3543,7 +3560,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3632,7 +3649,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3696,7 +3713,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3739,7 +3756,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3762,7 +3779,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.exceptions.exceptions.NotFoundError&lt;/code&gt;" href="../exceptions/#fastapi_toolsets.exceptions.exceptions.NotFoundError">NotFoundError</a></code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.exceptions.exceptions.NotFoundError&lt;/code&gt; (&lt;code&gt;fastapi_toolsets.exceptions.NotFoundError&lt;/code&gt;)" href="../exceptions/#fastapi_toolsets.exceptions.exceptions.NotFoundError">NotFoundError</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3772,7 +3789,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="MultipleResultsFound">MultipleResultsFound</span></code>
+                  <code>MultipleResultsFound</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3839,7 +3856,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3905,7 +3922,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3979,7 +3996,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.ModelType">ModelType</span>]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.ModelType">ModelType</span>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4071,7 +4088,7 @@ matches the filters.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4135,7 +4152,7 @@ matches the filters.</p>
                 <code>load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4178,7 +4195,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4188,7 +4205,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4211,7 +4228,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="MultipleResultsFound">MultipleResultsFound</span></code>
+                  <code>MultipleResultsFound</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4278,7 +4295,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4326,7 +4343,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4428,7 +4445,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>search_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4460,7 +4477,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>order_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4476,7 +4493,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>facet_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4510,7 +4527,7 @@ where the facet counts were already fetched on page 1.</p>
                 <code>filter_by</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <span title="pydantic.BaseModel">BaseModel</span> | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <span title="pydantic.BaseModel">BaseModel</span> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4554,7 +4571,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4574,7 +4591,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
 
 
 <h3 id="fastapi_toolsets.crud.factory.AsyncCrud.offset_paginate_params" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">offset_paginate_params</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">default_page_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_page_size</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">include_total</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">include_facets</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">filter</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">facet_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">order_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order_field</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order</span><span class="o">=</span><span class="s1">&#39;asc&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">offset_paginate_params</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">default_page_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_page_size</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">include_total</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">include_facets</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">filter</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">facet_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">order_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order_field</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order</span><span class="o">=</span><span class="s1">'asc'</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -4716,7 +4733,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>search_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4732,7 +4749,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>facet_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4748,7 +4765,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>order_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4764,7 +4781,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>default_order_field</code>
             </td>
             <td>
-                  <code><span title="sqlalchemy.orm.QueryableAttribute">QueryableAttribute</span>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><span title="sqlalchemy.orm.QueryableAttribute">QueryableAttribute</span>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4780,7 +4797,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>default_order</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="typing.Literal" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;asc&#39;, &#39;desc&#39;]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Literal&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;asc&#39;, &#39;desc&#39;]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4806,7 +4823,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
       <tbody>
           <tr class="doc-section-item">
 <td></td>            <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Callable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="collections.abc.Awaitable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Callable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Awaitable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4816,7 +4833,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
           </tr>
           <tr class="doc-section-item">
 <td><code>into</code></td>            <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Callable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="collections.abc.Awaitable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Callable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Awaitable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4948,7 +4965,7 @@ list → IN clause. Raises InvalidFacetFilterError for unknown keys.</p>
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4997,7 +5014,7 @@ tables.</p>
                 <code>load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5119,7 +5136,7 @@ only applies when <code>pagination_type</code> is <code>OFFSET</code>.</p>
                 <code>search_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5151,7 +5168,7 @@ only applies when <code>pagination_type</code> is <code>OFFSET</code>.</p>
                 <code>order_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5167,7 +5184,7 @@ only applies when <code>pagination_type</code> is <code>OFFSET</code>.</p>
                 <code>facet_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5201,7 +5218,7 @@ class default).</p>
                 <code>filter_by</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <span title="pydantic.BaseModel">BaseModel</span> | None</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <span title="pydantic.BaseModel">BaseModel</span> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5246,7 +5263,7 @@ field.  Scalar → equality, list → IN clause.  Raises
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5256,7 +5273,7 @@ field.  Scalar → equality, list → IN clause.  Raises
           </tr>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5266,7 +5283,7 @@ field.  Scalar → equality, list → IN clause.  Raises
           </tr>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.OffsetPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.OffsetPaginatedResponse">OffsetPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.CursorPaginatedResponse&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.CursorPaginatedResponse">CursorPaginatedResponse</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5286,7 +5303,7 @@ field.  Scalar → equality, list → IN clause.  Raises
 
 
 <h3 id="fastapi_toolsets.crud.factory.AsyncCrud.paginate_params" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">paginate_params</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">default_page_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_page_size</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default_pagination_type</span><span class="o">=</span><span class="n">PaginationType</span><span class="o">.</span><span class="n">OFFSET</span><span class="p">,</span> <span class="n">include_total</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">include_facets</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">filter</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">facet_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">order_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order_field</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order</span><span class="o">=</span><span class="s1">&#39;asc&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">paginate_params</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">default_page_size</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_page_size</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">default_pagination_type</span><span class="o">=</span><span class="n">PaginationType</span><span class="o">.</span><span class="n">OFFSET</span><span class="p">,</span> <span class="n">include_total</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">include_facets</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="nb">filter</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">search_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">facet_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">order_fields</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order_field</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">default_order</span><span class="o">=</span><span class="s1">'asc'</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -5444,7 +5461,7 @@ field.  Scalar → equality, list → IN clause.  Raises
                 <code>search_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5460,7 +5477,7 @@ field.  Scalar → equality, list → IN clause.  Raises
                 <code>facet_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5476,7 +5493,7 @@ field.  Scalar → equality, list → IN clause.  Raises
                 <code>order_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5492,7 +5509,7 @@ field.  Scalar → equality, list → IN clause.  Raises
                 <code>default_order_field</code>
             </td>
             <td>
-                  <code><span title="sqlalchemy.orm.QueryableAttribute">QueryableAttribute</span>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
+                  <code><span title="sqlalchemy.orm.QueryableAttribute">QueryableAttribute</span>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5508,7 +5525,7 @@ field.  Scalar → equality, list → IN clause.  Raises
                 <code>default_order</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="typing.Literal" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;asc&#39;, &#39;desc&#39;]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Literal&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;asc&#39;, &#39;desc&#39;]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5534,7 +5551,7 @@ field.  Scalar → equality, list → IN clause.  Raises
       <tbody>
           <tr class="doc-section-item">
 <td></td>            <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Callable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="collections.abc.Awaitable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Callable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Awaitable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5544,7 +5561,7 @@ field.  Scalar → equality, list → IN clause.  Raises
           </tr>
           <tr class="doc-section-item">
 <td><code>into</code></td>            <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Callable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="collections.abc.Awaitable" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Callable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable">Callable</a>[..., <a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Awaitable&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Awaitable">Awaitable</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#dict">dict</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#str">str</a>, <a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5649,7 +5666,7 @@ field.  Scalar → equality, list → IN clause.  Raises
                 <code>filters</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5742,7 +5759,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | <a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.schemas.Response&lt;/code&gt;" href="../schemas/#fastapi_toolsets.schemas.Response">Response</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5765,7 +5782,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.exceptions.exceptions.NotFoundError&lt;/code&gt;" href="../exceptions/#fastapi_toolsets.exceptions.exceptions.NotFoundError">NotFoundError</a></code>
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.exceptions.exceptions.NotFoundError&lt;/code&gt; (&lt;code&gt;fastapi_toolsets.exceptions.NotFoundError&lt;/code&gt;)" href="../exceptions/#fastapi_toolsets.exceptions.exceptions.NotFoundError">NotFoundError</a></code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5911,7 +5928,27 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Model instance</p>
+                <p>The inserted or updated row. When the conflict leaves the row</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>unchanged, the existing row matching <em>index_elements</em>, or None if</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="fastapi_toolsets.types.ModelType">ModelType</span> | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p><em>obj</em> leaves one of them unset.</p>
               </div>
             </td>
           </tr>
@@ -5977,7 +6014,7 @@ the result is automatically wrapped in a <code>Response[schema]</code>.</p>
                 <code>base_class</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#type">type</a>[<a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.crud.factory.AsyncCrud&lt;/code&gt;" href="./#fastapi_toolsets.crud.factory.AsyncCrud">AsyncCrud</a>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#type">type</a>[<a class="autorefs autorefs-internal" title="&lt;code&gt;fastapi_toolsets.crud.factory.AsyncCrud&lt;/code&gt;" href="./#fastapi_toolsets.crud.factory.AsyncCrud">AsyncCrud</a>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5995,7 +6032,7 @@ still using the factory shorthand.</p>
                 <code>searchable_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6011,7 +6048,7 @@ still using the factory shorthand.</p>
                 <code>facet_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.FacetFieldType">FacetFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6029,7 +6066,7 @@ responses. Supports direct columns (<code>User.status</code>) and relationship t
                 <code>order_fields</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.OrderFieldType">OrderFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6064,7 +6101,7 @@ SQLAlchemy relationship attributes.</p>
                 <code>default_load_options</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="sqlalchemy.sql.base.ExecutableOption">ExecutableOption</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6084,7 +6121,7 @@ merged) when <code>load_options</code> is provided at call-site.</p>
                 <code>cursor_column</code>
             </td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a> | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a> | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6126,86 +6163,86 @@ See the cursor pagination docs for supported column types.</p>
 
 <details class="example" open>
   <summary>Example</summary>
-  <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi_toolsets.crud</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrudFactory</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">myapp.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">User</span><span class="p">,</span> <span class="n">Post</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span><span class="n">User</span><span class="p">)</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">PostCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span><span class="n">Post</span><span class="p">)</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="c1"># With searchable fields:</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">User</span><span class="p">,</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">searchable_fields</span><span class="o">=</span><span class="p">[</span><span class="n">User</span><span class="o">.</span><span class="n">username</span><span class="p">,</span> <span class="n">User</span><span class="o">.</span><span class="n">email</span><span class="p">,</span> <span class="p">(</span><span class="n">User</span><span class="o">.</span><span class="n">role</span><span class="p">,</span> <span class="n">Role</span><span class="o">.</span><span class="n">name</span><span class="p">)]</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">)</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="c1"># With many-to-many fields:</span>
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="c1"># Schema has `tag_ids: list[UUID]`, model has `tags` relationship to Tag</span>
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="n">PostCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>    <span class="n">Post</span><span class="p">,</span>
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>    <span class="n">m2m_fields</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;tag_ids&quot;</span><span class="p">:</span> <span class="n">Post</span><span class="o">.</span><span class="n">tags</span><span class="p">},</span>
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="p">)</span>
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="c1"># With facet fields for filter dropdowns / faceted search:</span>
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
-</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">User</span><span class="p">,</span>
-</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>    <span class="n">facet_fields</span><span class="o">=</span><span class="p">[</span><span class="n">User</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">User</span><span class="o">.</span><span class="n">country</span><span class="p">,</span> <span class="p">(</span><span class="n">User</span><span class="o">.</span><span class="n">role</span><span class="p">,</span> <span class="n">Role</span><span class="o">.</span><span class="n">name</span><span class="p">)],</span>
-</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="p">)</span>
-</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>
-</span><span id="__span-0-26"><a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="c1"># With a fixed cursor column for cursor_paginate:</span>
-</span><span id="__span-0-27"><a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="n">PostCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
-</span><span id="__span-0-28"><a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>    <span class="n">Post</span><span class="p">,</span>
-</span><span id="__span-0-29"><a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>    <span class="n">cursor_column</span><span class="o">=</span><span class="n">Post</span><span class="o">.</span><span class="n">created_at</span><span class="p">,</span>
-</span><span id="__span-0-30"><a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="p">)</span>
-</span><span id="__span-0-31"><a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>
-</span><span id="__span-0-32"><a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a><span class="c1"># With default load strategy (replaces lazy=&quot;selectin&quot; on the model):</span>
-</span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="n">ArticleCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
-</span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>    <span class="n">Article</span><span class="p">,</span>
-</span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>    <span class="n">default_load_options</span><span class="o">=</span><span class="p">[</span><span class="n">selectinload</span><span class="p">(</span><span class="n">Article</span><span class="o">.</span><span class="n">category</span><span class="p">),</span> <span class="n">selectinload</span><span class="p">(</span><span class="n">Article</span><span class="o">.</span><span class="n">tags</span><span class="p">)],</span>
-</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="p">)</span>
-</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>
-</span><span id="__span-0-38"><a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a><span class="c1"># Override default_load_options for a specific call:</span>
-</span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a><span class="n">article</span> <span class="o">=</span> <span class="k">await</span> <span class="n">ArticleCrud</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
-</span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>    <span class="n">session</span><span class="p">,</span>
-</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>    <span class="p">[</span><span class="n">Article</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="mi">1</span><span class="p">],</span>
-</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">load_options</span><span class="o">=</span><span class="p">[</span><span class="n">selectinload</span><span class="p">(</span><span class="n">Article</span><span class="o">.</span><span class="n">category</span><span class="p">)],</span>  <span class="c1"># tags won&#39;t load</span>
-</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a><span class="p">)</span>
-</span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>
-</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a><span class="c1"># Usage</span>
-</span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a><span class="n">user</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="p">[</span><span class="n">User</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="mi">1</span><span class="p">])</span>
-</span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a><span class="n">posts</span> <span class="o">=</span> <span class="k">await</span> <span class="n">PostCrud</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">filters</span><span class="o">=</span><span class="p">[</span><span class="n">Post</span><span class="o">.</span><span class="n">user_id</span> <span class="o">==</span> <span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">])</span>
-</span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>
-</span><span id="__span-0-49"><a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a><span class="c1"># Create with M2M - tag_ids are automatically resolved</span>
-</span><span id="__span-0-50"><a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a><span class="n">post</span> <span class="o">=</span> <span class="k">await</span> <span class="n">PostCrud</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">PostCreate</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">&quot;Hello&quot;</span><span class="p">,</span> <span class="n">tag_ids</span><span class="o">=</span><span class="p">[</span><span class="n">id1</span><span class="p">,</span> <span class="n">id2</span><span class="p">]))</span>
-</span><span id="__span-0-51"><a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>
-</span><span id="__span-0-52"><a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a><span class="c1"># With search</span>
-</span><span id="__span-0-53"><a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">offset_paginate</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="s2">&quot;john&quot;</span><span class="p">)</span>
-</span><span id="__span-0-54"><a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>
-</span><span id="__span-0-55"><a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a><span class="c1"># With joins (inner join by default):</span>
-</span><span id="__span-0-56"><a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a><span class="n">users</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span>
-</span><span id="__span-0-57"><a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>    <span class="n">session</span><span class="p">,</span>
-</span><span id="__span-0-58"><a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>    <span class="n">joins</span><span class="o">=</span><span class="p">[(</span><span class="n">Post</span><span class="p">,</span> <span class="n">Post</span><span class="o">.</span><span class="n">user_id</span> <span class="o">==</span> <span class="n">User</span><span class="o">.</span><span class="n">id</span><span class="p">)],</span>
-</span><span id="__span-0-59"><a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>    <span class="n">filters</span><span class="o">=</span><span class="p">[</span><span class="n">Post</span><span class="o">.</span><span class="n">published</span> <span class="o">==</span> <span class="kc">True</span><span class="p">],</span>
-</span><span id="__span-0-60"><a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a><span class="p">)</span>
-</span><span id="__span-0-61"><a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>
-</span><span id="__span-0-62"><a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a><span class="c1"># With outer join:</span>
-</span><span id="__span-0-63"><a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a><span class="n">users</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span>
-</span><span id="__span-0-64"><a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>    <span class="n">session</span><span class="p">,</span>
-</span><span id="__span-0-65"><a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>    <span class="n">joins</span><span class="o">=</span><span class="p">[(</span><span class="n">Post</span><span class="p">,</span> <span class="n">Post</span><span class="o">.</span><span class="n">user_id</span> <span class="o">==</span> <span class="n">User</span><span class="o">.</span><span class="n">id</span><span class="p">)],</span>
-</span><span id="__span-0-66"><a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>    <span class="n">outer_join</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span id="__span-0-67"><a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a><span class="p">)</span>
-</span><span id="__span-0-68"><a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>
-</span><span id="__span-0-69"><a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a><span class="c1"># With a shared custom base class:</span>
-</span><span id="__span-0-70"><a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Generic</span><span class="p">,</span> <span class="n">TypeVar</span>
-</span><span id="__span-0-71"><a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclarativeBase</span>
-</span><span id="__span-0-72"><a id="__codelineno-0-72" name="__codelineno-0-72" href="#__codelineno-0-72"></a>
-</span><span id="__span-0-73"><a id="__codelineno-0-73" name="__codelineno-0-73" href="#__codelineno-0-73"></a><span class="n">T</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">&quot;T&quot;</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="n">DeclarativeBase</span><span class="p">)</span>
-</span><span id="__span-0-74"><a id="__codelineno-0-74" name="__codelineno-0-74" href="#__codelineno-0-74"></a>
-</span><span id="__span-0-75"><a id="__codelineno-0-75" name="__codelineno-0-75" href="#__codelineno-0-75"></a><span class="k">class</span><span class="w"> </span><span class="nc">AuditedCrud</span><span class="p">(</span><span class="n">AsyncCrud</span><span class="p">[</span><span class="n">T</span><span class="p">],</span> <span class="n">Generic</span><span class="p">[</span><span class="n">T</span><span class="p">]):</span>
-</span><span id="__span-0-76"><a id="__codelineno-0-76" name="__codelineno-0-76" href="#__codelineno-0-76"></a>    <span class="nd">@classmethod</span>
-</span><span id="__span-0-77"><a id="__codelineno-0-77" name="__codelineno-0-77" href="#__codelineno-0-77"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_active</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">session</span><span class="p">):</span>
-</span><span id="__span-0-78"><a id="__codelineno-0-78" name="__codelineno-0-78" href="#__codelineno-0-78"></a>        <span class="k">return</span> <span class="k">await</span> <span class="bp">cls</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">filters</span><span class="o">=</span><span class="p">[</span><span class="bp">cls</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">is_active</span> <span class="o">==</span> <span class="kc">True</span><span class="p">])</span>
-</span><span id="__span-0-79"><a id="__codelineno-0-79" name="__codelineno-0-79" href="#__codelineno-0-79"></a>
-</span><span id="__span-0-80"><a id="__codelineno-0-80" name="__codelineno-0-80" href="#__codelineno-0-80"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span><span class="n">User</span><span class="p">,</span> <span class="n">base_class</span><span class="o">=</span><span class="n">AuditedCrud</span><span class="p">)</span>
+  <div class="language-python highlight"><pre><span></span><code><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-1"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-1" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-1" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi_toolsets.crud</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrudFactory</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-2"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-2" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-2" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">myapp.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">User</span><span class="p">,</span> <span class="n">Post</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-3"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-3" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-3" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-3"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-4"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-4" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-4" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-4"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span><span class="n">User</span><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-5"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-5" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-5" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-5"></a><span class="n">PostCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span><span class="n">Post</span><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-6"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-6" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-6" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-6"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-7"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-7" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-7" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-7"></a><span class="c1"># With searchable fields:</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-8"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-8" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-8" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-8"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-9"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-9" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-9" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-9"></a>    <span class="n">User</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-10"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-10" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-10" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-10"></a>    <span class="n">searchable_fields</span><span class="o">=</span><span class="p">[</span><span class="n">User</span><span class="o">.</span><span class="n">username</span><span class="p">,</span> <span class="n">User</span><span class="o">.</span><span class="n">email</span><span class="p">,</span> <span class="p">(</span><span class="n">User</span><span class="o">.</span><span class="n">role</span><span class="p">,</span> <span class="n">Role</span><span class="o">.</span><span class="n">name</span><span class="p">)]</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-11"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-11" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-11" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-11"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-12"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-12" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-12" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-12"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-13"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-13" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-13" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-13"></a><span class="c1"># With many-to-many fields:</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-14"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-14" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-14" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-14"></a><span class="c1"># Schema has `tag_ids: list[UUID]`, model has `tags` relationship to Tag</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-15"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-15" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-15" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-15"></a><span class="n">PostCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-16"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-16" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-16" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-16"></a>    <span class="n">Post</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-17"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-17" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-17" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-17"></a>    <span class="n">m2m_fields</span><span class="o">=</span><span class="p">{</span><span class="s2">"tag_ids"</span><span class="p">:</span> <span class="n">Post</span><span class="o">.</span><span class="n">tags</span><span class="p">},</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-18"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-18" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-18" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-18"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-19"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-19" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-19" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-19"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-20"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-20" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-20" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-20"></a><span class="c1"># With facet fields for filter dropdowns / faceted search:</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-21"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-21" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-21" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-21"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-22"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-22" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-22" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-22"></a>    <span class="n">User</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-23"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-23" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-23" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-23"></a>    <span class="n">facet_fields</span><span class="o">=</span><span class="p">[</span><span class="n">User</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">User</span><span class="o">.</span><span class="n">country</span><span class="p">,</span> <span class="p">(</span><span class="n">User</span><span class="o">.</span><span class="n">role</span><span class="p">,</span> <span class="n">Role</span><span class="o">.</span><span class="n">name</span><span class="p">)],</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-24"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-24" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-24" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-24"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-25"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-25" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-25" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-25"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-26"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-26" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-26" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-26"></a><span class="c1"># With a fixed cursor column for cursor_paginate:</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-27"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-27" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-27" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-27"></a><span class="n">PostCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-28"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-28" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-28" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-28"></a>    <span class="n">Post</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-29"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-29" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-29" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-29"></a>    <span class="n">cursor_column</span><span class="o">=</span><span class="n">Post</span><span class="o">.</span><span class="n">created_at</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-30"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-30" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-30" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-30"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-31"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-31" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-31" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-31"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-32"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-32" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-32" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-32"></a><span class="c1"># With default load strategy (replaces lazy="selectin" on the model):</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-33"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-33" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-33" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-33"></a><span class="n">ArticleCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-34"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-34" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-34" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-34"></a>    <span class="n">Article</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-35"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-35" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-35" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-35"></a>    <span class="n">default_load_options</span><span class="o">=</span><span class="p">[</span><span class="n">selectinload</span><span class="p">(</span><span class="n">Article</span><span class="o">.</span><span class="n">category</span><span class="p">),</span> <span class="n">selectinload</span><span class="p">(</span><span class="n">Article</span><span class="o">.</span><span class="n">tags</span><span class="p">)],</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-36"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-36" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-36" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-36"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-37"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-37" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-37" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-37"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-38"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-38" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-38" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-38"></a><span class="c1"># Override default_load_options for a specific call:</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-39"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-39" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-39" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-39"></a><span class="n">article</span> <span class="o">=</span> <span class="k">await</span> <span class="n">ArticleCrud</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-40"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-40" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-40" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-40"></a>    <span class="n">session</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-41"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-41" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-41" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-41"></a>    <span class="p">[</span><span class="n">Article</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="mi">1</span><span class="p">],</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-42"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-42" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-42" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-42"></a>    <span class="n">load_options</span><span class="o">=</span><span class="p">[</span><span class="n">selectinload</span><span class="p">(</span><span class="n">Article</span><span class="o">.</span><span class="n">category</span><span class="p">)],</span>  <span class="c1"># tags won't load</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-43"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-43" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-43" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-43"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-44"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-44" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-44" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-44"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-45"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-45" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-45" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-45"></a><span class="c1"># Usage</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-46"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-46" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-46" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-46"></a><span class="n">user</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="p">[</span><span class="n">User</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="mi">1</span><span class="p">])</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-47"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-47" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-47" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-47"></a><span class="n">posts</span> <span class="o">=</span> <span class="k">await</span> <span class="n">PostCrud</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">filters</span><span class="o">=</span><span class="p">[</span><span class="n">Post</span><span class="o">.</span><span class="n">user_id</span> <span class="o">==</span> <span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">])</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-48"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-48" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-48" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-48"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-49"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-49" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-49" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-49"></a><span class="c1"># Create with M2M - tag_ids are automatically resolved</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-50"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-50" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-50" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-50"></a><span class="n">post</span> <span class="o">=</span> <span class="k">await</span> <span class="n">PostCrud</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">PostCreate</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Hello"</span><span class="p">,</span> <span class="n">tag_ids</span><span class="o">=</span><span class="p">[</span><span class="n">id1</span><span class="p">,</span> <span class="n">id2</span><span class="p">]))</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-51"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-51" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-51" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-51"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-52"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-52" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-52" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-52"></a><span class="c1"># With search</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-53"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-53" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-53" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-53"></a><span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">offset_paginate</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">search</span><span class="o">=</span><span class="s2">"john"</span><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-54"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-54" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-54" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-54"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-55"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-55" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-55" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-55"></a><span class="c1"># With joins (inner join by default):</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-56"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-56" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-56" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-56"></a><span class="n">users</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-57"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-57" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-57" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-57"></a>    <span class="n">session</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-58"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-58" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-58" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-58"></a>    <span class="n">joins</span><span class="o">=</span><span class="p">[(</span><span class="n">Post</span><span class="p">,</span> <span class="n">Post</span><span class="o">.</span><span class="n">user_id</span> <span class="o">==</span> <span class="n">User</span><span class="o">.</span><span class="n">id</span><span class="p">)],</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-59"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-59" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-59" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-59"></a>    <span class="n">filters</span><span class="o">=</span><span class="p">[</span><span class="n">Post</span><span class="o">.</span><span class="n">published</span> <span class="o">==</span> <span class="kc">True</span><span class="p">],</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-60"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-60" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-60" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-60"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-61"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-61" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-61" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-61"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-62"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-62" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-62" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-62"></a><span class="c1"># With outer join:</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-63"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-63" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-63" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-63"></a><span class="n">users</span> <span class="o">=</span> <span class="k">await</span> <span class="n">UserCrud</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-64"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-64" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-64" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-64"></a>    <span class="n">session</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-65"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-65" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-65" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-65"></a>    <span class="n">joins</span><span class="o">=</span><span class="p">[(</span><span class="n">Post</span><span class="p">,</span> <span class="n">Post</span><span class="o">.</span><span class="n">user_id</span> <span class="o">==</span> <span class="n">User</span><span class="o">.</span><span class="n">id</span><span class="p">)],</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-66"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-66" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-66" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-66"></a>    <span class="n">outer_join</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-67"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-67" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-67" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-67"></a><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-68"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-68" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-68" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-68"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-69"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-69" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-69" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-69"></a><span class="c1"># With a shared custom base class:</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-70"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-70" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-70" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-70"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Generic</span><span class="p">,</span> <span class="n">TypeVar</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-71"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-71" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-71" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-71"></a><span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.orm</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclarativeBase</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-72"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-72" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-72" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-72"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-73"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-73" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-73" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-73"></a><span class="n">T</span> <span class="o">=</span> <span class="n">TypeVar</span><span class="p">(</span><span class="s2">"T"</span><span class="p">,</span> <span class="n">bound</span><span class="o">=</span><span class="n">DeclarativeBase</span><span class="p">)</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-74"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-74" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-74" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-74"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-75"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-75" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-75" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-75"></a><span class="k">class</span><span class="w"> </span><span class="nc">AuditedCrud</span><span class="p">(</span><span class="n">AsyncCrud</span><span class="p">[</span><span class="n">T</span><span class="p">],</span> <span class="n">Generic</span><span class="p">[</span><span class="n">T</span><span class="p">]):</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-76"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-76" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-76" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-76"></a>    <span class="nd">@classmethod</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-77"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-77" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-77" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-77"></a>    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">get_active</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">session</span><span class="p">):</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-78"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-78" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-78" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-78"></a>        <span class="k">return</span> <span class="k">await</span> <span class="bp">cls</span><span class="o">.</span><span class="n">get_multi</span><span class="p">(</span><span class="n">session</span><span class="p">,</span> <span class="n">filters</span><span class="o">=</span><span class="p">[</span><span class="bp">cls</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">is_active</span> <span class="o">==</span> <span class="kc">True</span><span class="p">])</span>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-79"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-79" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-79" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-79"></a>
+</span><span id="fastapi_toolsets.crud.factory.CrudFactory--__span-0-80"><a id="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-80" name="fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-80" href="#fastapi_toolsets.crud.factory.CrudFactory--__codelineno-0-80"></a><span class="n">UserCrud</span> <span class="o">=</span> <span class="n">CrudFactory</span><span class="p">(</span><span class="n">User</span><span class="p">,</span> <span class="n">base_class</span><span class="o">=</span><span class="n">AuditedCrud</span><span class="p">)</span>
 </span></code></pre></div>
 </details>
 
@@ -6259,7 +6296,7 @@ See the cursor pagination docs for supported column types.</p>
           <tr class="doc-section-item">
             <td><code><span title="fastapi_toolsets.crud.search.SearchConfig.fields">fields</span></code></td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="collections.abc.Sequence" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;collections.abc.Sequence&lt;/code&gt;" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Sequence">Sequence</a>[<span title="fastapi_toolsets.types.SearchFieldType">SearchFieldType</span>] | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6281,7 +6318,7 @@ See the cursor pagination docs for supported column types.</p>
           <tr class="doc-section-item">
             <td><code><span title="fastapi_toolsets.crud.search.SearchConfig.match_mode">match_mode</span></code></td>
             <td>
-                  <code><a class="autorefs autorefs-external" title="typing.Literal" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;any&#39;, &#39;all&#39;]</code>
+                  <code><a class="autorefs autorefs-external" title="&lt;code&gt;typing.Literal&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Literal">Literal</a>[&#39;any&#39;, &#39;all&#39;]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6456,7 +6493,7 @@ See the cursor pagination docs for supported column types.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<span title="sqlalchemy.sql.elements.ColumnElement">ColumnElement</span>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a>]], <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<span title="sqlalchemy.orm.attributes.InstrumentedAttribute">InstrumentedAttribute</span>[<a class="autorefs autorefs-external" title="typing.Any" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
+                  <code><a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple">tuple</a>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<span title="sqlalchemy.sql.elements.ColumnElement">ColumnElement</span>[<a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/functions.html#bool">bool</a>]], <a class="autorefs autorefs-external" href="https://docs.python.org/3/builtins/stdtypes.html#list">list</a>[<span title="sqlalchemy.orm.attributes.InstrumentedAttribute">InstrumentedAttribute</span>[<a class="autorefs autorefs-external" title="&lt;code&gt;typing.Any&lt;/code&gt;" href="https://docs.python.org/3/library/typing.html#typing.Any">Any</a>]]]</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6566,7 +6603,7 @@ See the cursor pagination docs for supported column types.</p>
 </footer>
       
     </div>
-    <div class="md-dialog" data-md-component="dialog">
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
       <div class="md-dialog__inner md-typeset"></div>
     </div>
     
@@ -6578,10 +6615,11 @@ See the cursor pagination docs for supported column types.</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["announce.dismiss","content.action.view","content.code.annotate","content.code.copy","content.code.select","content.footnote.tooltips","content.tabs.link","content.tooltips","navigation.footer","navigation.indexes","navigation.instant","navigation.instant.prefetch","navigation.path","navigation.sections","navigation.tabs","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.7d14d953.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"default":"stable","provider":"mike"}}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["announce.dismiss","content.action.view","content.code.annotate","content.code.copy","content.code.select","content.footnote.tooltips","content.tabs.link","content.tooltips","navigation.footer","navigation.indexes","navigation.instant","navigation.instant.prefetch","navigation.path","navigation.sections","navigation.tabs","navigation.top","navigation.tracking","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"default":"stable","provider":"mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.8dcc8e9c.min.js"></script>
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
       
     
   </body>

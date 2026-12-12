@@ -4,6 +4,24 @@
         <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/</loc>
       </url>
       <url>
+        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/examples/pagination-search/</loc>
+      </url>
+      <url>
+        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v2/</loc>
+      </url>
+      <url>
+        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v3/</loc>
+      </url>
+      <url>
+        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v4/</loc>
+      </url>
+      <url>
+        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v5/</loc>
+      </url>
+      <url>
+        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v6/</loc>
+      </url>
+      <url>
         <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/module/cli/</loc>
       </url>
       <url>
@@ -68,23 +86,5 @@
       </url>
       <url>
         <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/reference/schemas/</loc>
-      </url>
-      <url>
-        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/examples/pagination-search/</loc>
-      </url>
-      <url>
-        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v6/</loc>
-      </url>
-      <url>
-        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v5/</loc>
-      </url>
-      <url>
-        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v4/</loc>
-      </url>
-      <url>
-        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v3/</loc>
-      </url>
-      <url>
-        <loc>https://fastapi-toolsets.d3vyce.fr/v6.0/migration/v2/</loc>
       </url>
 </urlset>
