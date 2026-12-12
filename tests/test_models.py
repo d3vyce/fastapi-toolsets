@@ -44,8 +44,9 @@ from fastapi_toolsets.models.watched import (
     _SESSION_CREATES,
     _SESSION_DELETES,
     _SESSION_PRELOADED,
+    _SESSION_SAVEPOINTS,
     _SESSION_UPDATES,
-    _after_rollback,
+    _after_soft_rollback,
     _collect,
     _get_watched_fields,
     _invalidate_caches,
@@ -569,18 +570,28 @@ class TestCollectAndRollback:
             assert session.info == {}
 
     @pytest.mark.parametrize("savepoint", [False, True], ids=["outer", "savepoint"])
-    def test_after_rollback_clears_pending_state_unless_a_transaction_remains(
-        self, savepoint
-    ):
-        info = {key: {} for key in _INFO_KEYS}
-        session = SimpleNamespace(info=dict(info), in_transaction=lambda: savepoint)
-        empty = SimpleNamespace(info={}, in_transaction=lambda: savepoint)
+    def test_soft_rollback_drops_what_the_transaction_queued(self, savepoint):
+        """A root rollback drops everything; a savepoint only what it queued."""
+        root = SimpleNamespace(parent=None)
+        nested = SimpleNamespace(parent=root)
+        session = SimpleNamespace(
+            info={
+                _SESSION_CREATES: ["kept", "dropped"],
+                _SESSION_DELETES: [],
+                _SESSION_UPDATES: [("kept", {}), ("dropped", {})],
+                _SESSION_SAVEPOINTS: [(nested, [1, 0, 1])],
+            }
+        )
 
-        _after_rollback(session)
-        _after_rollback(empty)
+        _after_soft_rollback(session, nested if savepoint else root)
 
-        assert session.info == (info if savepoint else {})
-        assert empty.info == {}
+        expected = {
+            _SESSION_CREATES: ["kept"],
+            _SESSION_DELETES: [],
+            _SESSION_UPDATES: [("kept", {})],
+            _SESSION_SAVEPOINTS: [],
+        }
+        assert session.info == (expected if savepoint else {})
 
 
 class TestDispatch:
@@ -984,6 +995,129 @@ class TestTransactions:
             "old": "initial",
             "new": "updated",
         }
+
+    @pytest.mark.anyio
+    async def test_writes_of_a_rolled_back_savepoint_fire_nothing(self, session):
+        """UPDATE and DELETE flushed in a rolled-back savepoint are dropped."""
+        kept = await _committed(session, WatchedModel(status="initial", other="x"))
+        gone = await _committed(session, WatchedModel(status="initial", other="y"))
+        await session.connection()  # autobegin, as Database._open() does
+
+        with pytest.raises(ValueError, match="rollback"):
+            async with transaction(session):
+                kept.status = "updated"
+                await session.delete(gone)
+                await session.flush()
+                raise ValueError("rollback this savepoint")
+        await session.commit()
+
+        assert _events == []
+
+    @pytest.mark.anyio
+    async def test_re_adding_after_a_rolled_back_savepoint_creates_once(self, session):
+        obj = WatchedModel(status="active", other="x")
+        await session.connection()
+
+        with pytest.raises(ValueError, match="rollback"):
+            async with session.begin_nested():
+                session.add(obj)
+                await session.flush()
+                raise ValueError("rollback this savepoint")
+        session.add(obj)
+        await session.commit()
+
+        assert _kinds() == ["create"]
+
+    @pytest.mark.anyio
+    async def test_a_rolled_back_savepoint_keeps_the_earlier_changes(self, session):
+        """The update before the savepoint, flushed as it opens, still fires
+        with its own values, not the rolled-back ones."""
+        obj = await _committed(session, WatchedModel(status="initial", other="x"))
+        await session.connection()
+        obj.status = "before"
+
+        with pytest.raises(ValueError, match="rollback"):
+            async with session.begin_nested():
+                obj.status = "inside"
+                await session.flush()
+                raise ValueError("rollback this savepoint")
+        await session.commit()
+
+        assert [e["changes"] for e in _events] == [
+            {"status": {"old": "initial", "new": "before"}}
+        ]
+
+    @pytest.mark.anyio
+    async def test_a_rolled_back_inner_savepoint_keeps_the_outer_ones_changes(
+        self, session
+    ):
+        obj = await _committed(session, WatchedModel(status="initial", other="x"))
+        await session.connection()
+
+        async with session.begin_nested():
+            obj.status = "outer"
+            await session.flush()
+            with pytest.raises(ValueError, match="rollback"):
+                async with session.begin_nested():
+                    session.add(WatchedModel(status="inner", other="y"))
+                    await session.flush()
+                    raise ValueError("rollback the inner savepoint")
+        await session.commit()
+
+        assert [e["changes"] for e in _events] == [
+            {"status": {"old": "initial", "new": "outer"}}
+        ]
+
+    @pytest.mark.anyio
+    async def test_a_released_savepoint_inside_a_rolled_back_one_fires_nothing(
+        self, session
+    ):
+        obj = await _committed(session, WatchedModel(status="initial", other="x"))
+        await session.connection()
+
+        with pytest.raises(ValueError, match="rollback"):
+            async with session.begin_nested():
+                async with session.begin_nested():
+                    obj.status = "inner"
+                    session.add(WatchedModel(status="inner", other="y"))
+                raise ValueError("rollback the outer savepoint")
+        await session.commit()
+
+        assert _events == []
+
+    @pytest.mark.anyio
+    async def test_a_rolled_back_block_leaves_nothing_for_the_next_commit(
+        self, event_maker
+    ):
+        obj_id = await _seed(event_maker)
+        async with event_maker() as session:
+            obj = await session.get_one(WatchedModel, obj_id)
+            await session.commit()
+            with pytest.raises(ValueError, match="rollback"):
+                async with session.begin():
+                    obj.status = "doomed"
+                    await session.flush()
+                    raise ValueError("rollback this block")
+            session.add(WatchedModel(status="next", other="x"))
+            await session.commit()
+
+        assert _kinds() == ["create"]
+
+    @pytest.mark.parametrize("end", ["close", "reset", "invalidate"])
+    @pytest.mark.anyio
+    async def test_a_closed_session_leaves_nothing_for_the_next_commit(
+        self, event_maker, end
+    ):
+        """Closing discards the transaction without a rollback event."""
+        obj_id = await _seed(event_maker)
+        async with event_maker() as session:
+            await session.delete(await session.get_one(WatchedModel, obj_id))
+            await session.flush()
+            await getattr(session, end)()
+            session.add(WatchedModel(status="next", other="x"))
+            await session.commit()
+
+        assert _kinds() == ["create"]
 
     @pytest.mark.anyio
     @pytest.mark.parametrize(
