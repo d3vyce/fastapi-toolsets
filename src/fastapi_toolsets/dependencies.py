@@ -9,20 +9,39 @@ from fastapi import Body, Depends, Path
 from fastapi.params import Depends as DependsClass
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.base import ExecutableOption
+from sqlalchemy.types import DateTime, Integer, Time
 
 from .crud import AsyncCrud, CrudFactory
+from .crud.search import _coercer
+from .exceptions import NotFoundError
 from .types import ModelType, SessionDependency
 
 __all__ = ["BodyDependency", "PathDependency"]
 
 
-def _unwrap_session_dep(session_dep: SessionDependency) -> Callable[..., Any]:
-    """Extract the plain callable from ``Annotated[AsyncSession, Depends(fn)]`` if needed."""
+def _session_depends(session_dep: SessionDependency) -> DependsClass:
+    """The ``Depends`` of ``Annotated[AsyncSession, Depends(fn)]``, or ``Depends(fn)``."""
     if typing.get_origin(session_dep) is typing.Annotated:
         for arg in typing.get_args(session_dep)[1:]:
             if isinstance(arg, DependsClass):
-                return arg.dependency
-    return session_dep
+                # Reused as is, so its options (use_cache, scope) are kept.
+                return arg
+    return Depends(session_dep)
+
+
+def _value_check(col_type: Any) -> Callable[[Any], Any] | None:
+    """A check raising ValueError for values the database rejects, or None.
+
+    Integers out of the column's range, a datetime with an offset on a
+    column without a timezone, and a time without one on a column with one.
+    """
+    if (
+        isinstance(col_type, Integer)
+        or (isinstance(col_type, DateTime) and not col_type.timezone)
+        or (isinstance(col_type, Time) and col_type.timezone)
+    ):
+        return _coercer(col_type)
+    return None
 
 
 def _fetch_dependency(
@@ -39,20 +58,26 @@ def _fetch_dependency(
 
     *source* (``Path()`` or ``Body()``) tells FastAPI where the value comes from.
     """
-    session_callable = _unwrap_session_dep(session_dep)
+    session_depends = _session_depends(session_dep)
     if crud is not None and crud.model is not model:
         raise ValueError(
             f"crud is bound to {crud.model.__name__}, not {model.__name__}"
         )
     crud = crud or CrudFactory(model)
+    check = _value_check(field.type)
 
     # `session` has no default here: the __signature__ override below is what
     # FastAPI reads, and it always passes `session` explicitly.
     async def dependency(session: AsyncSession, **kwargs: Any) -> ModelType:
+        value = kwargs[param_name]
+        if check is not None:
+            try:
+                check(value)
+            except ValueError as exc:
+                # The column cannot hold the value, so no row can match it.
+                raise NotFoundError() from exc
         return await crud.get(
-            session,
-            filters=[field == kwargs[param_name]],
-            load_options=load_options,
+            session, filters=[field == value], load_options=load_options
         )
 
     dependency.__signature__ = inspect.Signature(  # ty:ignore[unresolved-attribute]
@@ -67,7 +92,7 @@ def _fetch_dependency(
                 "session",
                 inspect.Parameter.KEYWORD_ONLY,
                 annotation=AsyncSession,
-                default=Depends(session_callable),
+                default=session_depends,
             ),
         ]
     )
