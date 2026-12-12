@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, Request
 from httpx import AsyncClient
 from sqlalchemy import ForeignKey, String, select
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -21,6 +22,7 @@ from fastapi_toolsets.fixtures.utils import (
     _relationship_load_options,
     _reload_with_relationships,
 )
+from fastapi_toolsets.models.watched import EventSession
 from fastapi_toolsets.pytest import (
     create_async_client,
     create_db_session,
@@ -117,6 +119,10 @@ class _CompositeItem(_LocalBase):
     )
     item_code: Mapped[str] = mapped_column(String(50), primary_key=True)
     group: Mapped["_Group"] = relationship()
+
+
+class _PlainSession(AsyncSession):
+    """A session class passed through ``session_kwargs``."""
 
 
 def _dep(value: str) -> Callable[[], Any]:
@@ -246,6 +252,36 @@ class TestLoadStrategies:
         result = await inner(db_session=db_session)
 
         assert [r.name for r in result] == ["already_there"]
+
+    def test_variants_of_a_name_make_one_fixture(self):
+        registry = FixtureRegistry()
+        registry.register(name="roles", contexts=[Context.BASE])(list)
+        registry.register(name="roles", contexts=[Context.TESTING])(list)
+        namespace: dict[str, Any] = {}
+
+        assert register_fixtures(registry, namespace) == ["fixture_roles"]
+        assert list(namespace) == ["fixture_roles"]
+
+    @pytest.mark.anyio
+    async def test_skip_existing_returns_rows_of_every_variant(
+        self, db_session: AsyncSession
+    ):
+        existing_id, new_id = uuid.uuid4(), uuid.uuid4()
+        db_session.add(Role(id=existing_id, name="already_there"))
+        await db_session.flush()
+        registry = FixtureRegistry()
+        registry.register(name="roles", contexts=[Context.BASE])(
+            lambda: [Role(id=new_id, name="new")]
+        )
+        registry.register(name="roles", contexts=[Context.TESTING])(
+            lambda: [Role(id=existing_id, name="should_not_overwrite")]
+        )
+        namespace: dict[str, Any] = {}
+        register_fixtures(registry, namespace, strategy=LoadStrategy.SKIP_EXISTING)
+
+        result = await namespace["fixture_roles"].__wrapped__(db_session=db_session)
+
+        assert sorted(r.name for r in result) == ["already_there", "new"]
 
 
 class TestFixtureUtils:
@@ -549,6 +585,34 @@ class TestCreateDbSession:
 
     @pytest.mark.anyio
     @pytest.mark.parametrize(
+        ("session_kwargs", "expected"),
+        [({}, EventSession), ({"class_": _PlainSession}, _PlainSession)],
+        ids=["default", "override"],
+    )
+    async def test_session_class(
+        self, session_kwargs: dict[str, Any], expected: type[AsyncSession]
+    ):
+        async with create_db_session(
+            DATABASE_URL, _LocalBase, session_kwargs=session_kwargs
+        ) as session:
+            assert type(session) is expected
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("session_kwargs", "expected"),
+        [({}, False), ({"expire_on_commit": True}, True)],
+        ids=["default", "override"],
+    )
+    async def test_expire_on_commit(
+        self, session_kwargs: dict[str, Any], expected: bool
+    ):
+        async with create_db_session(
+            DATABASE_URL, _LocalBase, session_kwargs=session_kwargs
+        ) as session:
+            assert session.sync_session.expire_on_commit is expected
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
         ("drop_tables", "cleanup", "survives"),
         [(True, False, False), (False, False, True), (False, True, False)],
         ids=["drop", "keep", "keep+cleanup"],
@@ -591,6 +655,26 @@ class TestCreateDbSession:
 
         async with create_db_session(DATABASE_URL, Base, drop_tables=True):
             pass
+
+    @pytest.mark.anyio
+    async def test_cleanup_after_a_failed_commit(self):
+        """A test ending on a failed commit still gets its tables cleaned up."""
+        group_id = uuid.uuid4()
+        try:
+            async with create_db_session(
+                DATABASE_URL, _LocalBase, cleanup=True, drop_tables=False
+            ) as session:
+                session.add(_Group(id=group_id, name="first"))
+                await session.commit()
+                session.add(_Group(id=group_id, name="duplicate"))
+                with pytest.raises(IntegrityError):
+                    await session.commit()
+
+            async with create_db_session(DATABASE_URL, _LocalBase) as session:
+                assert await session.scalar(select(_Group)) is None
+        finally:
+            async with create_db_session(DATABASE_URL, _LocalBase):
+                pass
 
 
 @pytest.fixture

@@ -50,18 +50,19 @@ def register_fixtures(
     """
     created_fixtures: list[str] = []
 
-    for fixture in registry.get_all():
-        fixture_name = f"{prefix}{fixture.name}"
+    # One pytest fixture per name, loading every context variant of it.
+    for name in dict.fromkeys(f.name for f in registry.get_all()):
+        fixture_name = f"{prefix}{name}"
 
         # Build list of pytest fixture dependencies
         pytest_deps = [session_fixture]
-        for dep in registry.get_dependencies(fixture.name):
+        for dep in registry.get_dependencies(name):
             pytest_deps.append(f"{prefix}{dep}")
 
         # Create the fixture function
         fixture_func = _create_fixture_function(
             registry=registry,
-            fixture_name=fixture.name,
+            fixture_name=name,
             dependencies=pytest_deps,
             strategy=strategy,
         )
@@ -89,7 +90,7 @@ def _create_fixture_function(
     correctly — dynamic resolution via ``request.getfixturevalue`` deadlocks
     when called from inside an already-running async fixture.
     """
-    fixture_def = registry.get(fixture_name)
+    variants = registry.get_variants(fixture_name)
 
     async def fixture_func(**kwargs: Any) -> Sequence[DeclarativeBase]:
         session: AsyncSession = kwargs[dependencies[0]]
@@ -102,7 +103,7 @@ def _create_fixture_function(
             # strategy (the CLI seeding contract). A test fixture should
             # still hand back the full, usable set including rows that
             # were already present, so top up with those.
-            declared = list(fixture_def.func())
+            declared = [d for v in variants for d in v.func()]
             result_pks = {_get_primary_key(r) for r in result}
             missing = [
                 d

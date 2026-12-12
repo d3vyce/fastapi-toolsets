@@ -220,7 +220,7 @@ register_fixtures(registry=registry, namespace=globals())
 async def test_user_can_login(fixture_users: list[User], fixture_roles: list[Role]): ...
 ```
 
-The load order is resolved automatically from the `depends_on` declarations in your registry. Each generated fixture receives `db_session` as a dependency and returns the list of loaded model instances.
+The load order is resolved automatically from the `depends_on` declarations in your registry. Each generated fixture receives `db_session` as a dependency and returns the list of loaded model instances. A name with several context variants gets a single fixture that loads every variant.
 
 ## CLI integration
 
