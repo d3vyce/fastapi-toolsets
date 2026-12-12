@@ -75,7 +75,7 @@ dev = [
     "fastapi-toolsets[all]",
     "prek>=0.3.8",
     "ruff>=0.17.0",
-    "ty>=0.0.86",
+    "ty>=1.4.0",
 ]
 tests = [
     "async-lru>=1.0",

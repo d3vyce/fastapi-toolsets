@@ -167,7 +167,7 @@ class PaginatedResponse(BaseResponse, Generic[DataT]):
 
     _discriminated_union_cache: ClassVar[dict[Any, Any]] = {}
 
-    def __class_getitem__(  # ty:ignore[invalid-method-override]
+    def __class_getitem__(  # ty:ignore[incompatible-method-override]
         cls, item: type[Any] | tuple[type[Any], ...]
     ) -> type[Any]:
         if cls is PaginatedResponse and not isinstance(item, TypeVar):
@@ -178,8 +178,8 @@ class PaginatedResponse(BaseResponse, Generic[DataT]):
                     Field(discriminator="pagination_type"),
                 ]
                 cls._discriminated_union_cache[item] = cached
-            return cached  # ty:ignore[invalid-return-type]
-        return super().__class_getitem__(item)  # ty:ignore[invalid-return-type]
+            return cached  # ty:ignore[invalid-explicit-return]
+        return super().__class_getitem__(item)  # ty:ignore[invalid-explicit-return]
 
 
 class OffsetPaginatedResponse(PaginatedResponse[DataT]):
@@ -190,8 +190,8 @@ class OffsetPaginatedResponse(PaginatedResponse[DataT]):
     by a unified ``paginate()`` endpoint.
     """
 
-    pagination: OffsetPagination
-    pagination_type: Literal[PaginationType.OFFSET] = PaginationType.OFFSET
+    pagination: OffsetPagination  # ty:ignore[incompatible-mutable-override]
+    pagination_type: Literal[PaginationType.OFFSET] = PaginationType.OFFSET  # ty:ignore[incompatible-mutable-override]
 
 
 class CursorPaginatedResponse(PaginatedResponse[DataT]):
@@ -202,5 +202,5 @@ class CursorPaginatedResponse(PaginatedResponse[DataT]):
     by a unified ``paginate()`` endpoint.
     """
 
-    pagination: CursorPagination
-    pagination_type: Literal[PaginationType.CURSOR] = PaginationType.CURSOR
+    pagination: CursorPagination  # ty:ignore[incompatible-mutable-override]
+    pagination_type: Literal[PaginationType.CURSOR] = PaginationType.CURSOR  # ty:ignore[incompatible-mutable-override]

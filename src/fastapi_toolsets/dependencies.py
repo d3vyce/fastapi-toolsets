@@ -80,7 +80,7 @@ def _fetch_dependency(
             session, filters=[field == value], load_options=load_options
         )
 
-    dependency.__signature__ = inspect.Signature(  # ty:ignore[unresolved-attribute]
+    dependency.__signature__ = inspect.Signature(  # ty:ignore[missing-attribute]
         parameters=[
             inspect.Parameter(
                 param_name,

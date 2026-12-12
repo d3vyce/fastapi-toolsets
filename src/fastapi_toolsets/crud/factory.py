@@ -958,7 +958,7 @@ class AsyncCrud(Generic[ModelType]):
             return result
 
         dependency.__name__ = dep_name
-        dependency.__signature__ = inspect.Signature(  # type: ignore[attr-defined]  # ty:ignore[unresolved-attribute]
+        dependency.__signature__ = inspect.Signature(  # type: ignore[attr-defined]  # ty:ignore[missing-attribute]
             parameters=all_params,
         )
         return dependency
