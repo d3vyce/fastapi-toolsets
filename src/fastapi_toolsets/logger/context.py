@@ -26,6 +26,11 @@ _request_context: ContextVar[dict[str, Any] | None] = ContextVar(
     "fastapi_toolsets_request_context", default=None
 )
 
+
+class _ScopeFields(dict[str, Any]):
+    """The fields of a ``log_context`` block, which binds may update in place."""
+
+
 # Set on an exception already logged with its request context.
 _LOGGED = "_fastapi_toolsets_logged"
 
@@ -49,13 +54,15 @@ def bind_log_context(**values: Any) -> None:
         **values: Fields to bind. A ``None`` value is not emitted.
     """
     current = _log_context.get()
-    if current is None:
-        _log_context.set(dict(values))
-    else:
+    if isinstance(current, _ScopeFields):
         # Updated in place so a bind from a sync dependency, which FastAPI
         # runs on a copied context in the threadpool, or from an app that a
         # middleware runs in its own task, reaches the request.
         current.update(values)
+    else:
+        # Outside a scope the dict may be shared with other contexts, such as
+        # every request when bound at import time: copy it instead.
+        _log_context.set({**(current or {}), **values})
 
 
 @contextmanager
@@ -65,7 +72,7 @@ def log_context(**values: Any) -> Generator[None, None, None]:
     Args:
         **values: Fields to bind. A ``None`` value is not emitted.
     """
-    token = _log_context.set({**(_log_context.get() or {}), **values})
+    token = _log_context.set(_ScopeFields({**(_log_context.get() or {}), **values}))
     try:
         yield
     finally:
