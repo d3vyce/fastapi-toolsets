@@ -1,14 +1,19 @@
 """Tests for ``PathDependency`` and ``BodyDependency``: signature and fetching."""
 
+import datetime
+import decimal
 import inspect
 import uuid
 from collections.abc import AsyncGenerator, Callable
-from typing import Annotated, Any, cast
+from datetime import UTC
+from typing import Annotated, Any, cast, get_args
 
 import pytest
 from fastapi import FastAPI
 from fastapi.params import Depends
+from sqlalchemy import BigInteger, DateTime, Integer, Numeric, Time
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -16,12 +21,23 @@ from fastapi_toolsets.crud import CrudFactory
 from fastapi_toolsets.dependencies import (
     BodyDependency,
     PathDependency,
-    _unwrap_session_dep,
+    _session_depends,
+    _value_check,
 )
-from fastapi_toolsets.exceptions import init_exceptions_handlers
+from fastapi_toolsets.exceptions import NotFoundError, init_exceptions_handlers
 from fastapi_toolsets.pytest import create_async_client
 
-from .conftest import Role, RoleCreate, RoleCrud, User, create_role, create_user
+from .conftest import (
+    Event,
+    IntRole,
+    Role,
+    RoleCreate,
+    RoleCrud,
+    User,
+    create_role,
+    create_user,
+    raises_if,
+)
 
 
 async def mock_get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -30,6 +46,7 @@ async def mock_get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 MockSessionDep = Annotated[AsyncSession, Depends(mock_get_db)]
+_UncachedSessionDep = Annotated[AsyncSession, Depends(mock_get_db, use_cache=False)]
 _AnnotatedNoDepends = Annotated[AsyncSession, "not_a_depends"]
 
 
@@ -56,18 +73,30 @@ async def _user_with_role(session: AsyncSession) -> User:
     return user
 
 
+def _alias_depends(alias: Any) -> Depends:
+    """The ``Depends`` object of an ``Annotated`` alias."""
+    return get_args(alias)[1]
+
+
 @pytest.mark.parametrize(
     ("session_dep", "expected"),
     [
         (mock_get_db, mock_get_db),
-        (MockSessionDep, mock_get_db),
         (_AnnotatedNoDepends, _AnnotatedNoDepends),
     ],
-    ids=["plain_callable", "annotated_depends", "annotated_without_depends"],
+    ids=["plain_callable", "annotated_without_depends"],
 )
-def test_unwrap_session_dep(session_dep: Any, expected: Any):
-    """Only ``Annotated[..., Depends(fn)]`` is unwrapped; anything else passes through."""
-    assert _unwrap_session_dep(session_dep) is expected
+def test_session_depends_wraps_other_values(session_dep: Any, expected: Any):
+    """Anything but ``Annotated[..., Depends(fn)]`` is wrapped in a new ``Depends``."""
+    depends = _session_depends(session_dep)
+
+    assert isinstance(depends, Depends) and depends.dependency is expected
+
+
+@pytest.mark.parametrize("alias", [MockSessionDep, _UncachedSessionDep])
+def test_session_depends_reuses_the_annotated_depends(alias: Any):
+    """The alias's own ``Depends`` is reused, so its options are kept."""
+    assert _session_depends(alias) is _alias_depends(alias)
 
 
 class TestSignature:
@@ -130,20 +159,20 @@ class TestSignature:
     @pytest.mark.parametrize(
         "dep",
         [
-            PathDependency(Role, Role.id, session_dep=MockSessionDep),
+            PathDependency(Role, Role.id, session_dep=_UncachedSessionDep),
             BodyDependency(
-                Role, Role.id, session_dep=MockSessionDep, body_field="role_id"
+                Role, Role.id, session_dep=_UncachedSessionDep, body_field="role_id"
             ),
         ],
         ids=["path", "body"],
     )
-    def test_annotated_session_dep_is_unwrapped(self, dep: Any):
-        """``Annotated[AsyncSession, Depends(fn)]`` injects ``fn``, not the alias."""
+    def test_annotated_session_dep_keeps_its_depends(self, dep: Any):
+        """``Annotated[AsyncSession, Depends(fn, ...)]`` injects that same ``Depends``."""
         assert isinstance(dep, Depends)
         session = _signature(dep).parameters["session"]
 
-        assert isinstance(session.default, Depends)
-        assert session.default.dependency is mock_get_db
+        assert session.default is _alias_depends(_UncachedSessionDep)
+        assert session.default.use_cache is False
 
 
 class TestFetch:
@@ -201,6 +230,47 @@ class TestFetch:
 
         assert "role" not in sa_inspect(result).unloaded
         assert result.role.name == "load_opts_role"
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("model", "field", "value"),
+        [
+            (IntRole, IntRole.id, 2**31),
+            (Event, Event.occurred_at, datetime.datetime(2024, 1, 1, tzinfo=UTC)),
+        ],
+        ids=["integer-out-of-range", "aware-on-naive-datetime"],
+    )
+    async def test_a_value_the_column_cannot_hold_is_not_found(
+        self, model: Any, field: Any, value: Any
+    ):
+        """No row can match, so the dependency answers 404 without a query."""
+        dep = PathDependency(model, field, session_dep=mock_get_db, param_name="key")
+
+        with pytest.raises(NotFoundError):
+            await dep.dependency(session=cast(AsyncSession, None), key=value)
+
+    @pytest.mark.parametrize(
+        ("col_type", "value", "rejected"),
+        [
+            (Integer(), 2**31 - 1, False),
+            (Integer(), 2**31, True),
+            (BigInteger(), 2**31, False),
+            (DateTime(), datetime.datetime(2024, 1, 1, tzinfo=UTC), True),
+            (DateTime(timezone=True), datetime.datetime(2024, 1, 1), False),
+            (Time(), datetime.time(10, tzinfo=UTC), False),
+            (Time(timezone=True), datetime.time(10), True),
+            (ARRAY(Integer()), [1, 2], False),
+            (Numeric(5, 2), decimal.Decimal("1.235"), False),
+        ],
+    )
+    def test_only_values_the_database_rejects_are_checked(
+        self, col_type: Any, value: Any, rejected: bool
+    ):
+        check = _value_check(col_type)
+
+        with raises_if(ValueError, rejected):
+            if check is not None:
+                check(value)
 
     def test_crud_bound_to_another_model_is_rejected(self):
         """A crud= for a different model would silently query the wrong table.

@@ -8,7 +8,7 @@ The `dependencies` module provides two factory functions that create FastAPI dep
 
 ## `PathDependency`
 
-[`PathDependency`](../reference/dependencies.md#fastapi_toolsets.dependencies.PathDependency) resolves a model from a URL path parameter and injects it into the route handler. Raises [`NotFoundError`](../reference/exceptions.md#fastapi_toolsets.exceptions.exceptions.NotFoundError) automatically if the record does not exist.
+[`PathDependency`](../reference/dependencies.md#fastapi_toolsets.dependencies.PathDependency) resolves a model from a URL path parameter and injects it into the route handler. Raises [`NotFoundError`](../reference/exceptions.md#fastapi_toolsets.exceptions.exceptions.NotFoundError) automatically if the record does not exist, or if the column cannot hold the value (an integer out of range, a datetime with a UTC offset on a column without a timezone, or a time without one on a column with a timezone), without querying the database.
 
 ```python
 from fastapi_toolsets.dependencies import PathDependency
