@@ -4,9 +4,18 @@ import uuid
 from typing import Any, Generic, TypeVar
 
 import pytest
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import DeclarativeBase, aliased, joinedload, selectinload
+from pydantic import BaseModel
+from sqlalchemy import Column, ForeignKey, String, Table, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    aliased,
+    joinedload,
+    mapped_column,
+    relationship,
+    selectinload,
+)
 
 from fastapi_toolsets.crud import CrudFactory
 from fastapi_toolsets.crud.factory import AsyncCrud
@@ -44,12 +53,52 @@ from .conftest import (
     capture_sql,
     create_role,
     create_user,
+    created_tables,
     following,
     post_tags,
     selects,
 )
 
 T = TypeVar("T", bound=DeclarativeBase)
+
+
+class _LocalBase(DeclarativeBase):
+    pass
+
+
+_doc_labels = Table(
+    "doc_labels",
+    _LocalBase.metadata,
+    Column("doc_id", ForeignKey("docs.id"), primary_key=True),
+    Column("label_code", ForeignKey("labels.code"), primary_key=True),
+)
+
+
+class _Label(_LocalBase):
+    """A related model whose primary key is not called ``id``."""
+
+    __tablename__ = "labels"
+
+    code: Mapped[str] = mapped_column(String(20), primary_key=True)
+
+
+class _Doc(_LocalBase):
+    __tablename__ = "docs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    labels: Mapped[list[_Label]] = relationship(secondary=_doc_labels)
+
+
+class _DocCreate(BaseModel):
+    id: int
+    label_codes: list[str] = []
+
+
+_DocCrud = CrudFactory(
+    _Doc,
+    m2m_fields={"label_codes": _Doc.labels},
+    default_load_options=[selectinload(_Doc.labels)],
+)
 
 
 async def _tags(session: AsyncSession, *names: str) -> list[Tag]:
@@ -169,6 +218,19 @@ class TestCreate:
         assert {t.name for t in loaded.tags} == {t.name for t in tags}
 
     @pytest.mark.anyio
+    async def test_create_keeps_the_m2m_links_loaded(self, db_session_any):
+        author = await create_user(db_session_any, "author")
+        tag, *_ = await _tags(db_session_any, "python")
+        obj = PostM2MCreate(title="Hello", author_id=author.id, tag_ids=[tag.id])
+        # No open transaction, so the write commits instead of a savepoint.
+        await db_session_any.commit()
+
+        created = await PostM2MCrud.create(db_session_any, obj, schema=PostWithTagsRead)
+
+        assert created.data is not None
+        assert [t.name for t in created.data.tags] == ["python"]
+
+    @pytest.mark.anyio
     async def test_create_without_m2m_ids_uses_the_default(self, db_session):
         author = await create_user(db_session, "author")
 
@@ -188,6 +250,50 @@ class TestCreate:
                 db_session,
                 PostM2MCreate(title="x", author_id=author.id, tag_ids=[uuid.uuid4()]),
             )
+
+    @pytest.mark.anyio
+    async def test_unknown_m2m_ids_are_named_without_the_found_ones(self, db_session):
+        author = await create_user(db_session, "author")
+        tag, *_ = await _tags(db_session, "known")
+        known, unknown = tag.id, uuid.uuid4()
+
+        with pytest.raises(NotFoundError, match=str(unknown)) as exc_info:
+            await PostM2MCrud.create(
+                db_session,
+                PostM2MCreate(title="x", author_id=author.id, tag_ids=[known, unknown]),
+            )
+
+        assert str(known) not in str(exc_info.value)
+
+    @pytest.mark.anyio
+    async def test_m2m_ids_match_the_related_primary_key(self, engine):
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            session.add_all([_Label(code="a"), _Label(code="b")])
+            await session.commit()
+
+            doc = await _DocCrud.create(session, _DocCreate(id=1, label_codes=["b"]))
+            with pytest.raises(NotFoundError, match="'c'"):
+                await _DocCrud.create(session, _DocCreate(id=2, label_codes=["c"]))
+
+            assert [label.code for label in doc.labels] == ["b"]
+
+    @pytest.mark.anyio
+    async def test_repeated_m2m_ids_link_the_row_once(self, db_session):
+        author = await create_user(db_session, "author")
+        tag, *_ = await _tags(db_session, "python")
+
+        post = await PostM2MCrud.create(
+            db_session,
+            PostM2MCreate(title="x", author_id=author.id, tag_ids=[tag.id, tag.id]),
+        )
+
+        links = await db_session.execute(
+            select(post_tags.c.tag_id).where(post_tags.c.post_id == post.id)
+        )
+        assert links.scalars().all() == [tag.id]
 
     @pytest.mark.anyio
     async def test_crud_without_m2m_fields_passes_the_schema_through(self, db_session):
@@ -522,6 +628,27 @@ class TestWrite:
 
         assert {t.name for t in updated.tags} == expected
         assert updated.title == fields.get("title", "Hello")
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("exclude_none", "expected"), [(True, {"a"}), (False, set())]
+    )
+    async def test_update_with_a_none_m2m_field_honours_exclude_none(
+        self, db_session, exclude_none, expected
+    ):
+        author = await create_user(db_session, "author")
+        a, *_ = await _tags(db_session, "a")
+        post = await _post(db_session, author, [a])
+
+        updated = await PostTagsLoadCrud.update(
+            db_session,
+            PostM2MUpdate(title="renamed", tag_ids=None),
+            [Post.id == post.id],
+            exclude_none=exclude_none,
+        )
+
+        assert updated.title == "renamed"
+        assert {t.name for t in updated.tags} == expected
 
     @pytest.mark.anyio
     async def test_update_with_an_unknown_m2m_id_raises(self, db_session):
