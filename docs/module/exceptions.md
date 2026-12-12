@@ -21,13 +21,13 @@ init_exceptions_handlers(app=app)
 This registers handlers for:
 
 - [`ApiException`](../reference/exceptions.md#fastapi_toolsets.exceptions.exceptions.ApiException) — all custom exceptions below
-- `HTTPException` — Starlette/FastAPI HTTP errors
+- `HTTPException`: Starlette/FastAPI HTTP errors, including the 404 and 405 of unknown routes and methods
 - `RequestValidationError` — Pydantic request validation (422)
 - `ResponseValidationError` — Pydantic response validation (422)
 - `IntegrityError`: database constraint violations (see [Constraint violations](#constraint-violations))
 - `Exception` — unhandled errors (500)
 
-It also patches `app.openapi()` to replace the default Pydantic 422 schema with a structured example matching the `ErrorResponse` format.
+It also patches `app.openapi()` to replace the default Pydantic 422 schema with a structured example matching the `ErrorResponse` format. A 422 the route documents itself, such as one from `generate_error_responses`, keeps its examples and gains the validation one.
 
 ## Built-in exceptions
 

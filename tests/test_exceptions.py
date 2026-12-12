@@ -1,14 +1,18 @@
 """Tests for the API exceptions, their OpenAPI documentation and the handlers."""
 
 import copy
+import datetime
+import uuid
 
 import asyncpg
 import pytest
 from fastapi import FastAPI
 from fastapi.exceptions import HTTPException, RequestValidationError
+from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fastapi_toolsets.exceptions import (
     ApiException,
@@ -341,6 +345,20 @@ class TestExceptionHandlers:
             "data": api_error.data,
         }
 
+    def test_api_exception_data_is_serialized_to_json(self):
+        item_id = uuid.UUID("12345678-1234-5678-1234-567812345678")
+        error = NotFoundError(
+            data={"id": item_id, "at": datetime.datetime(2026, 1, 2, 3, 4, 5)}
+        )
+
+        response = _raising_client(error).get("/raise")
+
+        assert response.status_code == 404
+        assert response.json()["data"] == {
+            "id": str(item_id),
+            "at": "2026-01-02T03:04:05",
+        }
+
     @pytest.mark.parametrize(
         ("status_code", "detail", "headers", "message"),
         [
@@ -373,6 +391,48 @@ class TestExceptionHandlers:
         }
         for key, value in (headers or {}).items():
             assert response.headers[key] == value
+
+    @pytest.mark.parametrize(
+        ("method", "path", "status_code", "message", "headers"),
+        [
+            ("get", "/missing", 404, "Not Found", {}),
+            ("post", "/raise", 405, "Method Not Allowed", {"allow": "GET"}),
+        ],
+        ids=["unknown-route", "wrong-method"],
+    )
+    def test_routing_errors_are_wrapped_in_the_envelope(
+        self, method, path, status_code, message, headers
+    ):
+        client = _raising_client(RuntimeError())
+
+        response = client.request(method, path)
+
+        assert response.status_code == status_code
+        assert response.json() == {
+            "status": "FAIL",
+            "message": message,
+            "description": None,
+            "error_code": f"HTTP-{status_code}",
+            "data": None,
+        }
+        for key, value in headers.items():
+            assert response.headers[key] == value
+
+    def test_http_exception_keeps_the_envelope_after_a_starlette_handler(self):
+        app = _app()
+
+        @app.get("/raise")
+        async def raise_error() -> None:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+        @app.exception_handler(StarletteHTTPException)
+        async def plain(request, exc):
+            return PlainTextResponse("plain", status_code=exc.status_code)
+
+        client = TestClient(app)
+
+        assert client.get("/raise").json()["error_code"] == "HTTP-403"
+        assert client.get("/missing").text == "plain"
 
     @pytest.mark.parametrize(
         ("method", "path", "body", "fields"),
@@ -439,6 +499,36 @@ class TestExceptionHandlers:
         assert example["value"]["error_code"] == "VAL-422"
         assert set(schema["paths"]["/ping"]["get"]["responses"]) == {"200"}
         assert app.openapi() is schema
+
+    def test_openapi_adds_the_validation_example_to_a_documented_422(self):
+        app = _app()
+
+        @app.get("/sorted", responses=generate_error_responses(InvalidOrderFieldError))
+        async def sorted_items(q: int) -> None:
+            pass
+
+        response = app.openapi()["paths"]["/sorted"]["get"]["responses"]["422"]
+
+        sort_code = InvalidOrderFieldError.api_error.err_code
+        assert response["description"] == InvalidOrderFieldError.api_error.msg
+        content = response["content"]["application/json"]
+        assert content["schema"] == {"$ref": "#/components/schemas/ErrorResponse"}
+        assert list(content["examples"]) == [sort_code, "VAL-422"]
+
+    def test_openapi_keeps_the_example_of_a_documented_422(self):
+        app = _app()
+        example = {"detail": "custom"}
+        documented = {"content": {"application/json": {"example": example}}}
+
+        @app.get("/custom", responses={422: documented})
+        async def custom(q: int) -> None:
+            pass
+
+        response = app.openapi()["paths"]["/custom"]["get"]["responses"]["422"]
+
+        content = response["content"]["application/json"]
+        assert content["example"] == example
+        assert "examples" not in content
 
     def test_patched_openapi_skips_non_dict_path_items(self):
         paths = {

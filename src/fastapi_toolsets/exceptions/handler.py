@@ -11,6 +11,7 @@ from fastapi.exceptions import (
 )
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..schemas import ErrorResponse, ResponseStatus
 from .exceptions import ApiException, from_integrity_error
@@ -54,8 +55,14 @@ def _register_exception_handlers(app: FastAPI) -> None:
             raise exc
         return _api_error_response(api_exc)
 
+    # Also on Starlette's base class, which routing raises for 404 and 405.
+    # FastAPI's subclass keeps its own key so a later handler on the base
+    # class does not take over its errors.
+    @app.exception_handler(StarletteHTTPException)
     @app.exception_handler(HTTPException)
-    async def http_exception_handler(request: Request, exc: HTTPException) -> Response:
+    async def http_exception_handler(
+        request: Request, exc: StarletteHTTPException
+    ) -> Response:
         """Handle Starlette/FastAPI HTTPException with a consistent error format."""
         detail = exc.detail if isinstance(exc.detail, str) else "HTTP Error"
         error_response = ErrorResponse(
@@ -64,7 +71,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
         )
         return JSONResponse(
             status_code=exc.status_code,
-            content=error_response.model_dump(),
+            content=error_response.model_dump(mode="json"),
             headers=getattr(exc, "headers", None),
         )
 
@@ -92,7 +99,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
         )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content=error_response.model_dump(),
+            content=error_response.model_dump(mode="json"),
         )
 
 
@@ -107,7 +114,7 @@ def _api_error_response(exc: ApiException) -> JSONResponse:
     )
     return JSONResponse(
         status_code=api_error.code,
-        content=error_response.model_dump(),
+        content=error_response.model_dump(mode="json"),
     )
 
 
@@ -140,14 +147,47 @@ def _format_validation_error(
 
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        content=error_response.model_dump(),
+        content=error_response.model_dump(mode="json"),
+    )
+
+
+def _validation_example() -> dict[str, Any]:
+    """The OpenAPI example of a validation error response."""
+    return {
+        "summary": "Validation Error",
+        "value": {
+            "data": {
+                "errors": [
+                    {
+                        "field": "field_name",
+                        "message": "value is not valid",
+                        "type": "value_error",
+                    }
+                ]
+            },
+            "status": ResponseStatus.FAIL.value,
+            "message": "Validation Error",
+            "description": "1 validation error(s) detected",
+            "error_code": "VAL-422",
+        },
+    }
+
+
+def _is_default_422(response: dict[str, Any]) -> bool:
+    """Whether *response* is the 422 FastAPI documents on its own."""
+    schema = response.get("content", {}).get("application/json", {}).get("schema")
+    return isinstance(schema, dict) and str(schema.get("$ref", "")).endswith(
+        "/HTTPValidationError"
     )
 
 
 def _patched_openapi(
     app: FastAPI, original_openapi: Callable[[], dict[str, Any]]
 ) -> dict[str, Any]:
-    """Generate the OpenAPI schema and replace default 422 responses.
+    """Generate the OpenAPI schema and document validation errors in 422 responses.
+
+    FastAPI's default 422 is replaced; a 422 the route documents itself keeps
+    its content and gains the validation example.
 
     Args:
         app: FastAPI application instance.
@@ -163,34 +203,30 @@ def _patched_openapi(
 
     for path_data in openapi_schema.get("paths", {}).values():
         for operation in path_data.values():
-            if isinstance(operation, dict) and "422" in operation.get("responses", {}):
-                operation["responses"]["422"] = {
+            if not isinstance(operation, dict):
+                continue
+            responses = operation.get("responses", {})
+            response = responses.get("422")
+            if not isinstance(response, dict):
+                continue
+            if _is_default_422(response):
+                responses["422"] = {
                     "description": "Validation Error",
                     "content": {
                         "application/json": {
-                            "examples": {
-                                "VAL-422": {
-                                    "summary": "Validation Error",
-                                    "value": {
-                                        "data": {
-                                            "errors": [
-                                                {
-                                                    "field": "field_name",
-                                                    "message": "value is not valid",
-                                                    "type": "value_error",
-                                                }
-                                            ]
-                                        },
-                                        "status": ResponseStatus.FAIL.value,
-                                        "message": "Validation Error",
-                                        "description": "1 validation error(s) detected",
-                                        "error_code": "VAL-422",
-                                    },
-                                }
-                            }
+                            "examples": {"VAL-422": _validation_example()}
                         }
                     },
                 }
+                continue
+            media = response.setdefault("content", {}).setdefault(
+                "application/json", {}
+            )
+            # ``example`` and ``examples`` are mutually exclusive in OpenAPI.
+            if "example" not in media:
+                media.setdefault("examples", {}).setdefault(
+                    "VAL-422", _validation_example()
+                )
 
     app.openapi_schema = openapi_schema
     return app.openapi_schema
