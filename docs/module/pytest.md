@@ -113,7 +113,7 @@ async def db_session(worker_db_url):
     `cleanup=True` truncates all tables between tests via `TRUNCATE … RESTART IDENTITY CASCADE`, which is faster than dropping and recreating tables.
 
 !!! note "The session is an `EventSession`"
-    `create_db_session` builds its factory with `class_=EventSession`, so [lifecycle events](models.md#lifecycle-events) always fire in tests. Your application only dispatches them if its `Database` was built with `session_class=EventSession`, so this fixture cannot tell you whether the app is wired correctly.
+    `create_db_session` builds its factory with `class_=EventSession` by default, so [lifecycle events](models.md#lifecycle-events) fire in tests; pass `session_kwargs={"class_": ...}` to use another session class. Your application only dispatches them if its `Database` was built with `session_class=EventSession`, so this fixture cannot tell you whether the app is wired correctly.
 
 ### Engine and session options
 

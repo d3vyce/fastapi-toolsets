@@ -339,7 +339,9 @@ async def create_db_session(
             (e.g. ``pool_size``, ``connect_args``).
         session_kwargs: Additional keyword arguments forwarded to
             :class:`sqlalchemy.ext.asyncio.async_sessionmaker`
-            (e.g. ``autoflush``, ``class_``).
+            (e.g. ``autoflush``, or ``class_`` to replace the default
+            :class:`EventSession`). They take precedence over
+            ``expire_on_commit``.
 
     Yields:
         An AsyncSession ready for database operations.
@@ -370,16 +372,18 @@ async def create_db_session(
         async with engine.begin() as conn:
             await conn.run_sync(base.metadata.create_all)
 
-        session_maker = async_sessionmaker(
-            engine,
-            expire_on_commit=expire_on_commit,
-            class_=EventSession,
+        options: dict[str, Any] = {
+            "class_": EventSession,
+            "expire_on_commit": expire_on_commit,
             **(session_kwargs or {}),
-        )
+        }
+        session_maker = async_sessionmaker(engine, **options)
         async with session_maker() as session:
             yield session
 
             if cleanup:
+                # A failed commit in the test leaves a transaction to roll back.
+                await session.rollback()
                 await cleanup_tables(session=session, base=base)
 
         if drop_tables:
