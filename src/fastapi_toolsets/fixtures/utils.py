@@ -9,6 +9,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, selectinload
+from sqlalchemy.orm.exc import UnmappedColumnError
 from sqlalchemy.orm.interfaces import ExecutableOption, ORMOption
 
 from ..db import transaction
@@ -59,12 +60,25 @@ def _get_table_chain(model_cls: type[DeclarativeBase]) -> list[type[DeclarativeB
     return result
 
 
+def _attr_key(model_cls: type[DeclarativeBase], col: Any) -> str | None:
+    """Attribute name mapping *col* on *model_cls*, or None if unmapped."""
+    try:
+        return sa_inspect(model_cls).get_property_by_column(col).key
+    except UnmappedColumnError:
+        return None
+
+
 def _instance_to_dict_for_cls(
     instance: DeclarativeBase, cls: type[DeclarativeBase]
 ) -> dict[str, Any]:
-    """Like _instance_to_dict but limited to columns belonging to cls's own table."""
-    own_cols = {col.key for col in cls.__table__.columns}
-    return {k: v for k, v in _instance_to_dict(instance).items() if k in own_cols}
+    """Values for the columns of cls's own table, keyed by column key."""
+    values = _instance_to_dict(instance)
+    result: dict[str, Any] = {}
+    for col in cls.__table__.columns:
+        key = _attr_key(type(instance), col)
+        if key is not None and key in values:
+            result[col.key] = values[key]
+    return result
 
 
 def _group_by_type(
@@ -100,13 +114,14 @@ def _grouped_table_dicts(
     tuple[type[DeclarativeBase], list[dict[str, Any]], list[DeclarativeBase]]
 ]:
     """Yield (cls, group_dicts, group_instances) per table in the inheritance
-    chain and per column-set group, skipping empty groups.
+    chain and per column-set group.
+
+    A group of empty dicts is kept: its rows take every column's default.
     """
     for cls in _get_table_chain(model_cls):
         dicts = [_instance_to_dict_for_cls(i, cls) for i in instances]
         for group_dicts, group_instances in _group_by_column_set(dicts, instances):
-            if group_dicts and group_dicts[0]:  # pragma: no branch
-                yield cls, group_dicts, group_instances
+            yield cls, group_dicts, group_instances
 
 
 async def _batch_insert(
@@ -129,7 +144,7 @@ async def _batch_insert(
         result = await session.execute(stmt, group_dicts)
         for inst, row in zip(group_instances, result):
             for col, val in zip(missing_pk_cols, row):
-                setattr(inst, col.key, val)
+                setattr(inst, cast(str, _attr_key(model_cls, col)), val)
 
 
 async def _batch_merge(
@@ -191,7 +206,7 @@ async def _batch_skip_existing(
 
     loaded = list(no_pk)
     if no_pk:
-        no_pk_dicts = [_instance_to_dict(i) for i in no_pk]
+        no_pk_dicts = [_instance_to_dict_for_cls(i, model_cls) for i in no_pk]
         for group_dicts, group_instances in _group_by_column_set(no_pk_dicts, no_pk):
             stmt = pg_insert(cast(Table, model_cls.__table__)).returning(
                 *mapper.primary_key, sort_by_parameter_order=True
@@ -199,14 +214,14 @@ async def _batch_skip_existing(
             result = await session.execute(stmt, group_dicts)
             for inst, row in zip(group_instances, result):
                 for col, val in zip(mapper.primary_key, row):
-                    setattr(inst, cast(str, col.key), val)
+                    setattr(inst, cast(str, _attr_key(model_cls, col)), val)
 
     if with_pk_pairs:
         with_pk = [i for i, _ in with_pk_pairs]
-        with_pk_dicts = [_instance_to_dict(i) for i in with_pk]
+        with_pk_dicts = [_instance_to_dict_for_cls(i, model_cls) for i in with_pk]
         for group_dicts, group_insts in _group_by_column_set(with_pk_dicts, with_pk):
             stmt = (
-                pg_insert(model_cls)
+                pg_insert(cast(Table, model_cls.__table__))
                 .values(group_dicts)
                 .on_conflict_do_nothing(index_elements=pk_names)
             )
@@ -226,9 +241,12 @@ async def _batch_skip_existing(
 
 
 def _relationship_load_options(model: type[DeclarativeBase]) -> list[ExecutableOption]:
-    """Build selectinload options for all direct relationships on a model."""
+    """Build selectinload options for the direct relationships of a model."""
     return [
-        selectinload(getattr(model, rel.key)) for rel in model.__mapper__.relationships
+        selectinload(getattr(model, rel.key))
+        for rel in model.__mapper__.relationships
+        # Write-only and dynamic relationships cannot be eager loaded.
+        if rel.lazy not in ("write_only", "dynamic")
     ]
 
 
@@ -243,7 +261,7 @@ async def _reload_with_relationships(
     pk_cols = mapper.primary_key
 
     if len(pk_cols) == 1:
-        pk_key = cast(str, pk_cols[0].key)
+        pk_key = cast(str, _attr_key(model, pk_cols[0]))
         pk_attr = getattr(model, pk_key)
         pks = [getattr(inst, pk_key) for inst in instances]
         result = await session.execute(
@@ -297,19 +315,24 @@ async def _load_ordered(
     """Load fixtures in order using batch Core INSERT statements."""
     results: dict[str, list[DeclarativeBase]] = {}
 
-    for name in ordered_names:
+    def build(name: str) -> list[DeclarativeBase]:
         variants = (
             registry.get_load_variants(name, *contexts)
             if contexts is not None
             else registry.get_variants(name)
         )
+        return [inst for v in variants for inst in v.func()]
 
-        if not variants:  # pragma: no cover
-            results[name] = []
-            continue
+    # MERGE checks every fixture before any write. The other strategies build
+    # each fixture after its dependencies, which may read their generated keys.
+    built: dict[str, list[DeclarativeBase]] = {}
+    if strategy is LoadStrategy.MERGE:
+        built = {name: build(name) for name in ordered_names}
+        for name, instances in built.items():
+            _require_primary_keys(name, instances)
 
-        instances = [inst for v in variants for inst in v.func()]
-
+    for name in ordered_names:
+        instances = built[name] if name in built else build(name)
         if not instances:
             results[name] = []
             continue
@@ -340,15 +363,28 @@ async def _load_ordered(
     return results
 
 
+def _require_primary_keys(name: str, instances: list[DeclarativeBase]) -> None:
+    """Raise ``ValueError`` if an instance has no primary key, which MERGE needs."""
+    for instance in instances:
+        if _get_primary_key(instance) is None:
+            raise ValueError(
+                f"Fixture '{name}': a {type(instance).__name__} instance has no "
+                "primary key set. LoadStrategy.MERGE needs a primary key on every "
+                "instance: set the keys or use LoadStrategy.INSERT."
+            )
+
+
 def _get_primary_key(instance: DeclarativeBase) -> Any | None:
     """Get the primary key value of a model instance."""
-    mapper = instance.__class__.__mapper__
-    pk_cols = mapper.primary_key
+    model_cls = type(instance)
+    pk_keys = [
+        cast(str, _attr_key(model_cls, col)) for col in model_cls.__mapper__.primary_key
+    ]
 
-    if len(pk_cols) == 1:
-        return getattr(instance, pk_cols[0].name, None)
+    if len(pk_keys) == 1:
+        return getattr(instance, pk_keys[0], None)
 
-    pk_values = tuple(getattr(instance, col.name, None) for col in pk_cols)
+    pk_values = tuple(getattr(instance, key, None) for key in pk_keys)
     if all(v is not None for v in pk_values):
         return pk_values
     return None

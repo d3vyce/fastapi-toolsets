@@ -6,10 +6,16 @@ from enum import Enum
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import Column, ForeignKey, Integer, String, Table, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    WriteOnlyMapped,
+    mapped_column,
+    relationship,
+)
 
 import fastapi_toolsets.fixtures as fixtures_package
 from fastapi_toolsets.fixtures import (
@@ -27,8 +33,10 @@ from fastapi_toolsets.fixtures.utils import (
     _instance_to_dict,
     _instance_to_dict_for_cls,
 )
+from fastapi_toolsets.pytest import create_db_session
 
 from .conftest import (
+    DATABASE_URL,
     Challenge,
     ChallengeStandard,
     IntRole,
@@ -39,6 +47,57 @@ from .conftest import (
     User,
     UserCrud,
 )
+
+
+class _LocalBase(DeclarativeBase):
+    pass
+
+
+class _Person(_LocalBase):
+    """Columns whose database names differ from their attribute names."""
+
+    __tablename__ = "_test_renamed_people"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    full_name: Mapped[str] = mapped_column("fullname")
+    meta_: Mapped[str | None] = mapped_column("metadata")
+
+
+class _Owner(_LocalBase):
+    """Relationships that cannot be eager loaded."""
+
+    __tablename__ = "_test_owners"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str | None]
+    pets: WriteOnlyMapped["_Pet"] = relationship()
+    dynamic_pets = relationship("_Pet", lazy="dynamic", viewonly=True)
+
+
+class _Pet(_LocalBase):
+    __tablename__ = "_test_pets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("_test_owners.id"))
+    owner: Mapped[_Owner] = relationship(viewonly=True)
+
+
+class _Keyed(_LocalBase):
+    """A primary key whose attribute name differs from its column name."""
+
+    __tablename__ = "_test_keyed"
+    ident: Mapped[int] = mapped_column("id", primary_key=True)
+    label: Mapped[str]
+
+
+class _KeyedPair(_LocalBase):
+    __tablename__ = "_test_keyed_pairs"
+    left: Mapped[int] = mapped_column("l", primary_key=True)
+    right: Mapped[int] = mapped_column("r", primary_key=True)
+
+
+@pytest.fixture
+async def local_session():
+    """A session on the tables of the models local to this module."""
+    async with create_db_session(DATABASE_URL, _LocalBase) as session:
+        yield session
 
 
 class AppContext(str, Enum):
@@ -419,6 +478,18 @@ class TestDependencies:
         assert resolve(PlainEnumContext.STAGING) == ["roles", "staging_roles", "items"]
         assert resolve("production") == ["roles", "items"]
 
+    def test_context_dependencies_come_only_from_loaded_variants(self):
+        """A variant outside the context does not pull its dependencies in."""
+        registry = FixtureRegistry()
+        _register(registry, "test_accounts", contexts=[Context.TESTING])
+        _register(registry, "users")
+        _register(registry, "users", depends_on=["test_accounts"], contexts=["testing"])
+
+        resolve = registry.resolve_context_dependencies
+
+        assert resolve(Context.PRODUCTION) == ["users"]
+        assert resolve(Context.TESTING) == ["test_accounts", "users"]
+
 
 class TestLoadFixtures:
     """load_fixtures() writes rows with each strategy and returns refreshed rows."""
@@ -449,6 +520,28 @@ class TestLoadFixtures:
         _register(registry, "nothing")
 
         assert await load_fixtures(db_session, registry, "nothing") == {"nothing": []}
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("row", "model"),
+        [
+            (IntRole(name="auto"), "IntRole"),
+            (Role(name="callable-default"), "Role"),
+            (Permission(subject="post"), "Permission"),
+        ],
+        ids=["autoincrement", "callable-default", "composite-partial"],
+    )
+    async def test_merge_without_a_primary_key_raises_before_writing(
+        self, db_session, row, model
+    ):
+        registry = FixtureRegistry()
+        _register(registry, "roles", [_role("admin")])
+        _register(registry, "keyless", [row], depends_on=["roles"])
+
+        with pytest.raises(ValueError, match=f"'keyless'.*{model}.*primary key"):
+            await load_fixtures(db_session, registry, "keyless")
+
+        assert await RoleCrud.count(db_session) == 0
 
     @pytest.mark.anyio
     async def test_rows_of_several_models_are_grouped_per_model(self, db_session):
@@ -681,6 +774,155 @@ class TestLoadFixturesByContext:
         assert [cast(Role, r).name for r in result["env"]] == ["staging-only"]
         assert set(await _rows(db_session, Role, "name")) == {"staging-only", "prod"}
 
+    @pytest.mark.anyio
+    async def test_dependency_of_a_variant_outside_the_context_is_not_loaded(
+        self, db_session
+    ):
+        registry = FixtureRegistry()
+        _register(registry, "test_roles", [_role("tester")], contexts=["testing"])
+        _register(registry, "roles", [_role("admin")])
+        testing = {"depends_on": ["test_roles"], "contexts": ["testing"]}
+        _register(registry, "roles", [_role("other")], **testing)
+
+        result = await load_fixtures_by_context(
+            db_session, registry, Context.PRODUCTION
+        )
+
+        assert list(result) == ["roles"]
+        assert set(await _rows(db_session, Role, "name")) == {"admin"}
+
+
+class TestRenamedColumns:
+    """Columns named differently in the database are written, not dropped."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("strategy", "with_pk"),
+        [
+            (LoadStrategy.INSERT, True),
+            (LoadStrategy.INSERT, False),
+            (LoadStrategy.MERGE, True),
+            (LoadStrategy.SKIP_EXISTING, True),
+            (LoadStrategy.SKIP_EXISTING, False),
+        ],
+        ids=["insert", "insert/no-pk", "merge", "skip", "skip/no-pk"],
+    )
+    async def test_renamed_columns_are_written(self, local_session, strategy, with_pk):
+        person = _Person(full_name="Ada", meta_="m")
+        if with_pk:
+            person.id = 7
+
+        loaded = await _load(local_session, "people", [person], strategy)
+
+        row = (
+            await local_session.execute(text("SELECT * FROM _test_renamed_people"))
+        ).one()
+        assert (row.fullname, row.metadata) == ("Ada", "m")
+        stored = cast(_Person, loaded[0])
+        assert (stored.id, stored.full_name, stored.meta_) == (row.id, "Ada", "m")
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("strategy", "with_pk"),
+        [
+            (LoadStrategy.INSERT, True),
+            (LoadStrategy.INSERT, False),
+            (LoadStrategy.MERGE, True),
+            (LoadStrategy.SKIP_EXISTING, True),
+            (LoadStrategy.SKIP_EXISTING, False),
+        ],
+        ids=["insert", "insert/no-pk", "merge", "skip", "skip/no-pk"],
+    )
+    async def test_renamed_primary_key(self, local_session, strategy, with_pk):
+        keyed = _Keyed(label="a")
+        if with_pk:
+            keyed.ident = 7
+
+        loaded = await _load(local_session, "keyed", [keyed], strategy)
+
+        row = (await local_session.execute(text("SELECT * FROM _test_keyed"))).one()
+        stored = cast(_Keyed, loaded[0])
+        assert (stored.ident, stored.label) == (row.id, "a")
+        assert keyed.ident == row.id
+
+    def test_unmapped_columns_are_left_out(self):
+        class Base(DeclarativeBase):
+            pass
+
+        class Legacy(Base):
+            __table__ = Table(
+                "legacy",
+                Base.metadata,
+                Column("id", Integer, primary_key=True),
+                Column("old", String),
+            )
+            __mapper_args__ = {"exclude_properties": ["old"]}
+
+        assert _instance_to_dict_for_cls(Legacy(id=1), Legacy) == {"id": 1}
+
+    def test_per_table_dict_is_keyed_by_column(self):
+        person = _Person(id=1, full_name="Ada", meta_=None)
+
+        assert _instance_to_dict_for_cls(person, _Person) == {
+            "id": 1,
+            "fullname": "Ada",
+            "metadata": None,
+        }
+
+
+class TestUnloadableRelationships:
+    """Write-only and dynamic relationships are left out of the reload."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_models_with_them_load(self, local_session, strategy):
+        registry = FixtureRegistry()
+        _register(registry, "owners", [_Owner(id=1)])
+        _register(registry, "pets", [_Pet(id=1, owner_id=1)], depends_on=["owners"])
+
+        result = await load_fixtures(local_session, registry, "pets", strategy=strategy)
+
+        assert [cast(_Owner, o).id for o in result["owners"]] == [1]
+        assert cast(_Pet, result["pets"][0]).owner.id == 1
+
+
+class TestGeneratedKeys:
+    """A fixture is built after its dependencies, so it can read their keys."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "strategy", [LoadStrategy.INSERT, LoadStrategy.SKIP_EXISTING]
+    )
+    async def test_dependent_reads_a_generated_key(self, local_session, strategy):
+        owner = _Owner(name="generated")
+        registry = FixtureRegistry()
+        _register(registry, "owners", [owner])
+        registry.register(
+            lambda: [_Pet(id=1, owner_id=owner.id)], name="pets", depends_on=["owners"]
+        )
+
+        result = await load_fixtures(local_session, registry, "pets", strategy=strategy)
+
+        assert cast(_Pet, result["pets"][0]).owner_id == owner.id is not None
+
+
+class TestDefaultValuesRows:
+    """An instance with no column values is still inserted."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "strategy", [LoadStrategy.INSERT, LoadStrategy.SKIP_EXISTING]
+    )
+    async def test_row_without_values_is_inserted(self, local_session, strategy):
+        owners = [_Owner(), _Owner(name="named"), _Owner()]
+
+        loaded = await _load(local_session, "owners", owners, strategy)
+
+        rows = await _rows(local_session, _Owner, "id")
+        assert sorted(o.name or "" for o in rows.values()) == ["", "", "named"]
+        assert sorted(cast(_Owner, o).id for o in loaded) == sorted(rows)
+        assert {o.id for o in owners} == set(rows)
+
 
 class TestJoinedTableInheritance:
     """Rows of a joined-table child are split between the root and child tables."""
@@ -787,6 +1029,8 @@ class TestHelpers:
             (Permission(subject="post", action="read"), ("post", "read")),
             (Permission(subject="post"), None),
             (Permission(subject=None, action=None), None),
+            (_Keyed(ident=3), 3),
+            (_KeyedPair(left=1, right=2), (1, 2)),
         ],
         ids=[
             "single",
@@ -794,6 +1038,8 @@ class TestHelpers:
             "composite",
             "composite-partial",
             "composite-unset",
+            "renamed",
+            "composite-renamed",
         ],
     )
     def test_get_primary_key(self, instance, expected):

@@ -325,6 +325,12 @@ class FixtureRegistry:
             KeyError: If a fixture is not found
             ValueError: If circular dependency detected
         """
+        return self._resolve(names, self.get_dependencies)
+
+    def _resolve(
+        self, names: Sequence[str], dependencies_of: Callable[[str], list[str]]
+    ) -> list[str]:
+        """Order *names* and their dependencies topologically."""
         resolved: list[str] = []
         visiting: set[str] = set()
 
@@ -335,7 +341,7 @@ class FixtureRegistry:
                 raise ValueError(f"Circular dependency detected: {name}")
 
             visiting.add(name)
-            for dep in self.get_dependencies(name):
+            for dep in dependencies_of(name):
                 visit(dep)
 
             visiting.remove(name)
@@ -349,6 +355,8 @@ class FixtureRegistry:
     def resolve_context_dependencies(self, *contexts: str | Enum) -> list[str]:
         """Resolve all fixtures for contexts with dependencies.
 
+        Dependencies come only from the variants loaded for *contexts*.
+
         Args:
             *contexts: Contexts to load
 
@@ -360,4 +368,8 @@ class FixtureRegistry:
         # appear multiple times if it has variants in different contexts).
         names = list(dict.fromkeys(f.name for f in context_fixtures))
 
-        return self.resolve_dependencies(*names)
+        def dependencies_of(name: str) -> list[str]:
+            variants = self.get_load_variants(name, *contexts)
+            return list(dict.fromkeys(d for v in variants for d in v.depends_on))
+
+        return self._resolve(names, dependencies_of)

@@ -130,6 +130,8 @@ await load_fixtures_by_context(session, fixtures, Context.TESTING)
 
 Registering two variants with overlapping context sets raises `ValueError`.
 
+When loading by context, only the `depends_on` of the variants actually loaded are followed: a `Context.TESTING` variant's dependencies are not pulled into a production load.
+
 ## Load strategies
 
 [`LoadStrategy`](../reference/fixtures.md#fastapi_toolsets.fixtures.enum.LoadStrategy) controls how the fixture loader handles rows that already exist:
@@ -139,6 +141,8 @@ Registering two variants with overlapping context sets raises `ValueError`.
 | `LoadStrategy.INSERT` | Insert only, fail on duplicates |
 | `LoadStrategy.MERGE` | Insert or update on conflict (default) |
 | `LoadStrategy.SKIP_EXISTING` | Skip rows that already exist |
+
+`LoadStrategy.MERGE` matches rows by primary key, so every instance it loads must have its primary key set. A fixture with an instance lacking one raises `ValueError` before anything is written; set the keys or use `LoadStrategy.INSERT`.
 
 ```python
 await load_fixtures_by_context(
