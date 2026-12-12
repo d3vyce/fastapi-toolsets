@@ -211,16 +211,34 @@ class _QueryPlan:
     fb_joins: list[Any]
 
 
+_ORDER_MODIFIERS = {
+    operators.asc_op: "asc",
+    operators.desc_op: "desc",
+    operators.nulls_first_op: "nulls_first",
+    operators.nulls_last_op: "nulls_last",
+}
+
+
+def _order_parts(clause: Any) -> tuple[Any, list[str]]:
+    """Split an order clause into its sorted operand and its modifiers, innermost first."""
+    modifiers: list[str] = []
+    while isinstance(clause, UnaryExpression) and clause.modifier in _ORDER_MODIFIERS:
+        modifiers.insert(0, _ORDER_MODIFIERS[clause.modifier])
+        clause = clause.element
+    return clause, modifiers
+
+
 def _order_expr(clause: Any) -> tuple[Any, Any]:
     """Split an order clause into its sorted operand and that operand's SQL expression."""
-    inner = clause.element if isinstance(clause, UnaryExpression) else clause
+    inner, _ = _order_parts(clause)
     expr = inner.__clause_element__() if hasattr(inner, "__clause_element__") else inner
     return inner, expr
 
 
 def _grouped_order(clause: Any, table: Any) -> Any:
     """Recast an order clause for a query grouped by the entity's key."""
-    inner, expr = _order_expr(clause)
+    inner, modifiers = _order_parts(clause)
+    _, expr = _order_expr(clause)
     tables = {
         t
         for c in getattr(expr, "base_columns", ())
@@ -228,10 +246,13 @@ def _grouped_order(clause: Any, table: Any) -> Any:
     }
     if tables and tables <= {table}:
         return clause
-    agg = func.min(inner)
-    if isinstance(clause, UnaryExpression) and clause.modifier is operators.desc_op:
-        return agg.desc()
-    return agg.asc()
+    agg: Any = func.min(inner)
+    if not {"asc", "desc"} & set(modifiers):
+        agg = agg.asc()
+    # Keep the direction and the NULLS placement on the aggregate.
+    for modifier in modifiers:
+        agg = getattr(agg, modifier)()
+    return agg
 
 
 class AsyncCrud(Generic[ModelType]):
@@ -1651,7 +1672,13 @@ class AsyncCrud(Generic[ModelType]):
         Returns:
             Number of matching records
         """
-        q = select(func.count()).select_from(cls.model)
+        # A join that repeats rows would otherwise count them, not entities.
+        count = (
+            func.count(func.distinct(key_expr(cls._pk_attrs())))
+            if _repeats_rows(joins)
+            else func.count()
+        )
+        q = select(count).select_from(cls.model)
         q = _apply_joins(q, joins, outer_join)
         if filters:
             q = q.where(and_(*filters))

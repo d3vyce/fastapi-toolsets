@@ -44,6 +44,7 @@ from .conftest import (
     Role,
     RoleCreate,
     RoleCrud,
+    RoleRead,
     RoleUpdate,
     RoleUsersLoadCrud,
     Tag,
@@ -507,6 +508,46 @@ class TestRead:
         assert all("users.id" in s.split("ORDER BY")[1] for s in paging)
 
     @pytest.mark.anyio
+    @pytest.mark.parametrize("read", ["get_multi", "offset", "cursor"])
+    @pytest.mark.parametrize("column", ["own", "joined"])
+    async def test_nulls_placement_survives_a_repeating_join(
+        self, db_session, read, column
+    ):
+        alpha = await create_role(db_session, "alpha")
+        beta = await create_role(db_session, "beta")
+        a = await create_user(db_session, "a", role_id=alpha.id)
+        b = await create_user(db_session, "b")
+        c = await create_user(db_session, "c", role_id=beta.id)
+        a.notes, c.notes = "x", "y"
+        await db_session.commit()
+        order_by = (User.notes if column == "own" else Role.name).desc().nulls_last()
+        joins: list[Any] = [(Role, User.role_id == Role.id)]
+
+        if read == "get_multi":
+            rows = await UserCrud.get_multi(
+                db_session, joins=joins, outer_join=True, order_by=order_by, limit=10
+            )
+        else:
+            crud = UserCursorCrud if read == "cursor" else UserCrud
+            paginate = getattr(crud, f"{read}_paginate")
+            rows = (
+                await paginate(
+                    db_session,
+                    joins=joins,
+                    outer_join=True,
+                    order_by=order_by,
+                    schema=UserRead,
+                )
+            ).data
+
+        found = [u.id for u in rows]
+        if read == "cursor":
+            # The cursor column leads the sort, order_by only follows it.
+            assert sorted(found) == sorted([a.id, b.id, c.id])
+        else:
+            assert found == [c.id, a.id, b.id]
+
+    @pytest.mark.anyio
     @pytest.mark.parametrize("limit", [None, 10], ids=["offset_only", "with_limit"])
     async def test_offset_through_a_repeating_join_skips_entities(
         self, db_session, limit
@@ -865,6 +906,24 @@ class TestWrite:
         assert await UserCrud.count(db_session, [User.username == "alice"]) == 1
         assert await UserCrud.exists(db_session, [User.username == "alice"])
         assert not await UserCrud.exists(db_session, [User.username == "nobody"])
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(("outer", "expected"), [(False, 1), (True, 2)])
+    async def test_count_through_a_repeating_join_counts_entities(
+        self, db_session, outer, expected
+    ):
+        admin = await create_role(db_session, "admin")
+        await create_role(db_session, "empty")
+        for name in ("alice", "bob"):
+            await create_user(db_session, name, role_id=admin.id)
+        joins: list[Any] = [(User, User.role_id == Role.id)]
+
+        count = await RoleCrud.count(db_session, joins=joins, outer_join=outer)
+        page = await RoleCrud.offset_paginate(
+            db_session, joins=joins, outer_join=outer, items_per_page=1, schema=RoleRead
+        )
+
+        assert count == page.pagination.total_count == expected
 
 
 class TestLoadOptions:
