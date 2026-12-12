@@ -204,6 +204,23 @@ class _Ticket(_LocalBase):
     priority: Mapped[int]
 
 
+class _Writer(_LocalBase):
+    __tablename__ = "writers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name_: Mapped[str] = mapped_column("name")
+
+
+class _Draft(_LocalBase):
+    __tablename__ = "drafts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title_: Mapped[str] = mapped_column("title")
+    writer_id: Mapped[int] = mapped_column(ForeignKey("writers.id"))
+
+    writer: Mapped[_Writer] = relationship()
+
+
 class _Reserved(_LocalBase):
     __tablename__ = "reserved"
 
@@ -821,6 +838,29 @@ class TestSearch:
         assert blank.pagination.total_count == 3
 
     @pytest.mark.anyio
+    async def test_match_all_does_not_require_the_added_primary_key(self, db_session):
+        alice, _ = await _users(db_session, "alice", "bob")
+        crud = CrudFactory(User, searchable_fields=[User.username, User.email])
+
+        async def found(query: str, mode: Any, **kwargs: Any) -> list[str]:
+            page = await crud.offset_paginate(
+                db_session,
+                search=SearchConfig(query=query, match_mode=mode),
+                schema=UserRead,
+                **kwargs,
+            )
+            return [u.username for u in page.data]
+
+        key = str(alice.id)
+        params = await crud.offset_paginate_params()(page=1, items_per_page=20)
+        params["search"] = SearchConfig(query="alice", match_mode="all")
+        routed = await crud.offset_paginate(db_session, **params, schema=UserRead)
+        assert [u.username for u in routed.data] == ["alice"]
+        assert await found("alice", "all") == ["alice"]
+        assert await found(key, "any") == ["alice"]
+        assert await found(key, "all", search_column="id") == ["alice"]
+
+    @pytest.mark.anyio
     async def test_search_casts_non_string_and_enum_columns(self, db_session):
         user_id = uuid.UUID("12345678-1234-5678-1234-567812345678")
         await UserCrud.create(
@@ -1066,6 +1106,11 @@ class TestSearch:
             build_search_filters(_Counter, "x")
         assert isinstance(exc.value, ApiException)
         assert exc.value.model is _Counter
+
+    def test_searchable_fields_use_the_attribute_names(self):
+        fields = get_searchable_fields(_Draft)
+
+        assert fields == [_Draft.title_, (_Draft.writer, _Writer.name_)]
 
 
 class TestSearchFilters:
@@ -2265,6 +2310,22 @@ class TestParams:
             await dep(page=1, items_per_page=20, order_by="nope")
         assert exc.value.field == "nope"
         assert exc.value.valid_fields == ["role__name", "username"]
+
+    @pytest.mark.anyio
+    async def test_the_default_order_applies_without_order_fields(self):
+        crud = CrudFactory(User)
+        dep = crud.offset_paginate_params(
+            default_order_field=User.username, default_order="desc"
+        )
+        off = crud.offset_paginate_params(
+            default_order_field=User.username, order=False
+        )
+
+        result = await dep(page=1, items_per_page=20)
+
+        assert str(result["order_by"]) == str(User.username.desc())
+        assert not {"order_by", "order"} & set(inspect.signature(dep).parameters)
+        assert "order_by" not in await off(page=1, items_per_page=20)
 
     @pytest.mark.anyio
     @_methods

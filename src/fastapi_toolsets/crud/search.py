@@ -90,9 +90,10 @@ def get_searchable_fields(
     mapper = model.__mapper__
 
     # Direct String columns
-    for col in mapper.columns:
+    # Keyed by attribute name, which can differ from the column name.
+    for key, col in mapper.columns.items():
         if isinstance(col.type, String):
-            fields.append(getattr(model, col.key))
+            fields.append(getattr(model, key))
 
     # Relationships (one-to-one, many-to-one only)
     if include_relationships and max_depth > 0:
@@ -103,9 +104,9 @@ def get_searchable_fields(
             rel_attr = getattr(model, rel_name)
             related_model = rel_prop.mapper.class_
 
-            for col in related_model.__mapper__.columns:
+            for key, col in related_model.__mapper__.columns.items():
                 if isinstance(col.type, String):
-                    fields.append((rel_attr, getattr(related_model, col.key)))
+                    fields.append((rel_attr, getattr(related_model, key)))
 
     return fields
 
