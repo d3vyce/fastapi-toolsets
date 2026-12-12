@@ -33,6 +33,10 @@ _SESSION_CREATES = "_ft_creates"
 _SESSION_DELETES = "_ft_deletes"
 _SESSION_UPDATES = "_ft_updates"
 _SESSION_PRELOADED = "_ft_preloaded"
+_SESSION_SAVEPOINTS = "_ft_savepoints"
+# The queues a savepoint rollback truncates, append-only until dispatch.
+_QUEUE_KEYS = (_SESSION_CREATES, _SESSION_DELETES, _SESSION_UPDATES)
+_PENDING_KEYS = (*_QUEUE_KEYS, _SESSION_PRELOADED, _SESSION_SAVEPOINTS)
 _DEFERRED_STRATEGY_KEY = (("deferred", True), ("instrument", True))
 _EVENT_HANDLERS: dict[tuple[type, ModelEvent], list[Callable[..., Any]]] = {}
 _HANDLER_CACHE: dict[tuple[type, ModelEvent], list[Callable[..., Any]]] = {}
@@ -182,22 +186,47 @@ def _collect(session: Any) -> None:
             changes[field] = change
 
         if changes:
-            _upsert_changes(
-                session.info.setdefault(_SESSION_UPDATES, {}),
-                obj,
-                changes,
-            )
+            session.info.setdefault(_SESSION_UPDATES, []).append((obj, changes))
             _record_loaded_relationships(session, obj)
 
 
-@event.listens_for(AsyncSession.sync_session_class, "after_rollback")
-def _after_rollback(session: Any) -> None:
-    if session.in_transaction():
+def _discard_pending(info: dict[Any, Any]) -> None:
+    """Drop every change queued for dispatch."""
+    for key in _PENDING_KEYS:
+        info.pop(key, None)
+
+
+@event.listens_for(AsyncSession.sync_session_class, "after_transaction_create")
+def _after_transaction_create(session: Any, transaction: Any) -> None:
+    """Mark where a savepoint starts in the queues, to truncate them on rollback."""
+    if not transaction.nested or not _dispatches(session):
         return
-    session.info.pop(_SESSION_CREATES, None)
-    session.info.pop(_SESSION_DELETES, None)
-    session.info.pop(_SESSION_UPDATES, None)
-    session.info.pop(_SESSION_PRELOADED, None)
+    info = session.info
+    marks = info.setdefault(_SESSION_SAVEPOINTS, [])
+    marks[:] = [mark for mark in marks if mark[0].is_active]
+    marks.append((transaction, [len(info.get(key, ())) for key in _QUEUE_KEYS]))
+
+
+@event.listens_for(AsyncSession.sync_session_class, "after_transaction_end")
+def _after_transaction_end(session: Any, transaction: Any) -> None:
+    if transaction.parent is None:
+        session.info.pop(_SESSION_SAVEPOINTS, None)
+
+
+@event.listens_for(AsyncSession.sync_session_class, "after_soft_rollback")
+def _after_soft_rollback(session: Any, previous_transaction: Any) -> None:
+    """Drop what the rolled-back transaction or savepoint queued."""
+    info = session.info
+    if previous_transaction.parent is None:
+        _discard_pending(info)
+        return
+    marks = info.get(_SESSION_SAVEPOINTS, [])
+    for index, (transaction, lengths) in enumerate(marks):
+        if transaction is previous_transaction:
+            for key, length in zip(_QUEUE_KEYS, lengths, strict=True):
+                del info.get(key, [])[length:]
+            del marks[index:]
+            return
 
 
 async def _invoke_callback(
@@ -238,7 +267,7 @@ def _snapshot_loaded_relationships(session: Any) -> dict[int, set[str]]:
         for key, value in session.info.get(_SESSION_PRELOADED, {}).items()
     }
     objs = list(session.info.get(_SESSION_CREATES, []))
-    objs += [obj for obj, _ in session.info.get(_SESSION_UPDATES, {}).values()]
+    objs += [obj for obj, _ in session.info.get(_SESSION_UPDATES, [])]
     for obj in objs:
         snapshot.setdefault(id(obj), set()).update(loaded_relationships(obj))
     return snapshot
@@ -339,9 +368,9 @@ class EventSession(AsyncSession):
             preloaded.setdefault(key, set()).update(value)
         creates: list[Any] = self.info.pop(_SESSION_CREATES, [])
         deletes: list[tuple[Any, dict[str, Any]]] = self.info.pop(_SESSION_DELETES, [])
-        field_changes: dict[int, tuple[Any, dict[str, dict[str, Any]]]] = self.info.pop(
-            _SESSION_UPDATES, {}
-        )
+        field_changes: dict[int, tuple[Any, dict[str, dict[str, Any]]]] = {}
+        for obj, changes in self.info.pop(_SESSION_UPDATES, []):
+            _upsert_changes(field_changes, obj, changes)
 
         if not creates and not deletes and not field_changes:
             return
@@ -436,7 +465,17 @@ class EventSession(AsyncSession):
 
     async def rollback(self) -> None:
         await super().rollback()
-        self.info.pop(_SESSION_CREATES, None)
-        self.info.pop(_SESSION_DELETES, None)
-        self.info.pop(_SESSION_UPDATES, None)
-        self.info.pop(_SESSION_PRELOADED, None)
+        _discard_pending(self.info)
+
+    # Closing ends the transaction without a rollback event: drop its changes.
+    async def close(self) -> None:
+        await super().close()
+        _discard_pending(self.info)
+
+    async def reset(self) -> None:
+        await super().reset()
+        _discard_pending(self.info)
+
+    async def invalidate(self) -> None:
+        await super().invalidate()
+        _discard_pending(self.info)
