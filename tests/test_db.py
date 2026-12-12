@@ -9,8 +9,9 @@ from typing import Annotated, Any, Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastapi import Depends, FastAPI, Security
+from fastapi import BackgroundTasks, Depends, FastAPI, Security, WebSocket
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from pydantic import PostgresDsn
 from sqlalchemy import (
@@ -34,6 +35,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.pool import NullPool
 from starlette.requests import Request
 
 from fastapi_toolsets.db import (
@@ -1747,6 +1749,42 @@ class TestCommitIntegration:
         assert "data: streamed" in resp.text
         assert await _role_exists(session_maker, "streamed")
 
+    @pytest.mark.parametrize("fail", [False, True], ids=["clean", "error"])
+    @pytest.mark.anyio
+    async def test_websocket_session_commits_when_the_dependency_closes(
+        self, session_maker, fail
+    ):
+        """No middleware commits a websocket: a clean exit commits, an error
+        rolls back."""
+        db = Database(DATABASE_URL, poolclass=NullPool)
+        app = FastAPI()
+        db.install(app)
+
+        @app.websocket("/ws")
+        async def add_role(websocket: WebSocket, session=Depends(db)) -> None:
+            await websocket.accept()
+            session.add(Role(name="from_websocket"))
+            await websocket.send_text("added")
+            if fail:
+                raise RuntimeError("boom")
+            await websocket.close()
+
+        async def finished(scope, receive, send) -> None:
+            """Tell the client once the app, dependency teardown included, ends."""
+            try:
+                await app(scope, receive, send)
+            finally:
+                await send({"type": "test.finished"})
+
+        with raises_if(RuntimeError, fail), TestClient(finished) as client:
+            with client.websocket_connect("/ws") as ws:
+                assert ws.receive_text() == "added"
+                # The client cancels the app on exit: wait for the teardown.
+                while ws.receive()["type"] != "test.finished":
+                    pass
+
+        assert await _role_exists(session_maker, "from_websocket") is not fail
+
 
 class TestCommitFailure:
     """A failed commit answers through the app's exception handlers."""
@@ -1787,6 +1825,83 @@ class TestCommitFailure:
             resp = await client.post("/roles-add", json={"name": taken})
 
         assert (resp.status_code, resp.json()) == (409, {"handled": True})
+
+    @pytest.mark.parametrize(
+        "inner_middleware", [False, True], ids=["direct", "inner-middleware"]
+    )
+    @pytest.mark.parametrize("streaming", [False, True], ids=["json", "streaming"])
+    @pytest.mark.anyio
+    async def test_a_handled_commit_failure_skips_the_background_tasks(
+        self, engine, taken, streaming, inner_middleware, caplog
+    ):
+        """The handler's response replaces the endpoint's, background tasks
+        included, with one response start, dependency teardown and no log."""
+        db = Database(engine=engine)
+        app = FastAPI()
+        ran: list[str] = []
+        seen: list[BaseException] = []
+        teardowns: list[str] = []
+
+        if inner_middleware:
+
+            @app.middleware("http")
+            async def passthrough(request: Request, call_next: Any) -> Any:
+                return await call_next(request)
+
+        db.install(app)
+
+        async def conflict(request: Request, exc: Exception) -> JSONResponse:
+            return JSONResponse({"handled": True}, status_code=409)
+
+        async def async_watcher() -> AsyncGenerator[None, None]:
+            try:
+                yield
+            except Exception as exc:  # pragma: no cover - must not happen
+                seen.append(exc)
+                raise
+            finally:
+                teardowns.append("async")
+
+        def sync_watcher() -> Any:
+            try:
+                yield
+            finally:
+                teardowns.append("sync")
+
+        app.add_exception_handler(IntegrityError, conflict)
+
+        @app.post(
+            "/roles-add-bg",
+            dependencies=[Depends(async_watcher), Depends(sync_watcher)],
+        )
+        async def add_with_task(
+            body: RoleCreate, tasks: BackgroundTasks, session=Depends(db)
+        ) -> Any:
+            session.add(Role(name=body.name))
+            tasks.add_task(ran.append, "task")
+            if streaming:
+                return StreamingResponse(iter([b"ok"]), background=tasks)
+            return {"ok": True}
+
+        starts: list[int] = []
+
+        async def recorded(scope, receive, send) -> None:
+            async def record(message) -> None:
+                if message["type"] == "http.response.start":
+                    starts.append(message["status"])
+                await send(message)
+
+            await app(scope, receive, record)
+
+        transport = ASGITransport(app=recorded)
+        with caplog.at_level("ERROR"):
+            async with AsyncClient(transport=transport, base_url="http://t") as client:
+                resp = await client.post("/roles-add-bg", json={"name": taken})
+
+        assert (resp.status_code, resp.json()) == (409, {"handled": True})
+        assert (starts, ran, seen) == ([409], [], [])
+        assert sorted(teardowns) == ["async", "sync"]
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
     @pytest.mark.anyio
     async def test_without_a_handler_the_commit_failure_stays_a_server_error(

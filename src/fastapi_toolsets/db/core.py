@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 from starlette.concurrency import run_in_threadpool
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -55,6 +55,12 @@ async def transaction(
             yield session
 
 
+# A BaseException, so the app's handlers and ``except Exception`` blocks let it
+# through to the middleware.
+class _ResponseReplaced(BaseException):
+    """Stops the endpoint's response once the handler's response replaced it."""
+
+
 class _CommitOnResponseMiddleware:
     """Commit the request's DB session before the response is sent."""
 
@@ -88,10 +94,15 @@ class _CommitOnResponseMiddleware:
                             raise
                         replaced = True
                         await response(scope, receive, send)
-                        return
+                        # Abort the endpoint's response, its background
+                        # tasks included.
+                        raise _ResponseReplaced from None
             await send(message)
 
-        await self.app(scope, receive, send_wrapper)
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except _ResponseReplaced:
+            pass
 
 
 async def _handler_response(scope: Scope, exc: Exception) -> Response | None:
@@ -263,11 +274,16 @@ class Database:
                 raise PoolExhaustedError() from e
             yield session
 
-    async def __call__(self, request: Request) -> AsyncGenerator[AsyncSession, None]:
+    async def __call__(
+        self, request: HTTPConnection
+    ) -> AsyncGenerator[AsyncSession, None]:
         """FastAPI dependency: yield a session and commit once at the right time.
 
+        A websocket has no commit middleware: its session commits when the
+        dependency closes, and rolls back on error.
+
         Args:
-            request: The incoming request (injected by FastAPI).
+            request: The incoming request or websocket (injected by FastAPI).
 
         Yields:
             An AsyncSession for the duration of the request.

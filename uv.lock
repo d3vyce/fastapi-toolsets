@@ -428,7 +428,7 @@ tests = [
 [package.metadata]
 requires-dist = [
     { name = "asyncpg", specifier = ">=0.29.0" },
-    { name = "fastapi", specifier = ">=0.142.0" },
+    { name = "fastapi", specifier = ">=0.162.5" },
     { name = "fastapi-toolsets", extras = ["cli", "metrics", "otel", "pytest"], marker = "extra == 'all'" },
     { name = "httpx", marker = "extra == 'pytest'", specifier = ">=0.25.0" },
     { name = "opentelemetry-api", specifier = ">=1.44.0" },
