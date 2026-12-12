@@ -40,6 +40,7 @@ from sqlalchemy.sql import operators
 from sqlalchemy.sql.base import ExecutableOption
 from sqlalchemy.sql.elements import UnaryExpression
 from sqlalchemy.sql.roles import WhereHavingRole
+from sqlalchemy.sql.selectable import ScalarSelect, SelectBase
 from sqlalchemy.sql.util import ClauseAdapter
 
 from .._orm import (
@@ -182,6 +183,19 @@ def _apply_joins(q: Any, joins: JoinType | None, outer_join: bool) -> Any:
     for model, condition in joins:
         q = q.outerjoin(model, condition) if outer_join else q.join(model, condition)
     return q
+
+
+class _OuterAdapter(ClauseAdapter):
+    """Adapt a condition's own columns, but not those of its subqueries.
+
+    A ``filter_by`` subquery is uncorrelated: it reads the whole table, even
+    when that is the table being adapted.
+    """
+
+    def replace(self, col: Any, _include_singleton_constants: bool = False) -> Any:
+        if isinstance(col, (SelectBase, ScalarSelect)):
+            return col
+        return super().replace(col, _include_singleton_constants)
 
 
 def _identity(mapper: Any, obj: Any) -> Any:
@@ -603,7 +617,7 @@ class AsyncCrud(Generic[ModelType]):
                 rows = rows.distinct()
             cte = rows.cte()
             entity = aliased(cls.model, cte)
-            adapt = ClauseAdapter(cte)
+            adapt = _OuterAdapter(cte)
             pk_attrs = [getattr(entity, attr.key) for attr in pk_attrs]
             filters = []
             fb_filters = {k: adapt.traverse(v) for k, v in fb_filters.items()}
