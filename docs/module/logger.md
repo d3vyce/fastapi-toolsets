@@ -176,7 +176,7 @@ async def current_user(...) -> User:
     return user
 ```
 
-The field stays bound until the request ends, so it is on every line logged after the bind, access line included. It works from sync dependencies too.
+The field stays bound until the request ends, so it is on every line logged after the bind, access line included. It works from sync dependencies too. In a request the middleware skips, such as an excluded one, a bind reaches only the current task, so one from a sync dependency is lost.
 
 To bind fields for a block only, use [`log_context`](../reference/logger.md#fastapi_toolsets.logger.log_context):
 

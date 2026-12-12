@@ -1,6 +1,7 @@
 """Tests for ``fastapi_toolsets.logger``: config, formatters, context, OTel, middleware."""
 
 import asyncio
+import contextvars
 import json
 import logging
 import logging.config
@@ -756,6 +757,13 @@ class TestLogContext:
 
         assert current_log_context() == {"user_id": "u1"}
 
+    def test_bind_outside_a_context_leaves_other_contexts_alone(self):
+        bind_log_context(app_version="1.2")
+
+        contextvars.copy_context().run(bind_log_context, user_id="u1")
+
+        assert current_log_context() == {"app_version": "1.2"}
+
     def test_bind_inside_a_context_ends_with_it(self):
         with log_context(request_id="r1"):
             bind_log_context(user_id="u1")
@@ -1038,6 +1046,29 @@ class TestRequestLoggingMiddleware:
             (2, 2),
         ]
         assert "item_id" not in access and "attempt" not in access
+
+    @pytest.mark.anyio
+    async def test_a_field_bound_in_an_excluded_request_stays_in_it(self):
+        bind_log_context(app_version="1.2")
+        app = FastAPI()
+
+        @app.get("/internal")
+        async def internal():
+            bind_log_context(user_id="u1")
+            return {}
+
+        @app.get("/other")
+        async def other():
+            return current_log_context()
+
+        init_logging(app, _JSON, exclude=lambda scope: scope["path"] == "/internal")
+        # Each request in its own task, like a server runs them.
+        await asyncio.create_task(_get(app, "/internal"))
+        response = await asyncio.create_task(_get(app, "/other"))
+
+        assert response.json()["app_version"] == "1.2"
+        assert "user_id" not in response.json()
+        assert current_log_context() == {"app_version": "1.2"}
 
     @pytest.mark.anyio
     async def test_excluded_requests_get_no_id_and_no_access_line(self, capsys):
