@@ -1,6 +1,7 @@
 """Tests for ``fastapi_toolsets.db``: the ``Database`` facade, locks, M2M, watching."""
 
 import asyncio
+import logging
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
@@ -24,7 +25,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, PendingRollbackError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -47,6 +48,7 @@ from fastapi_toolsets.db import (
     wait_for_row_change,
 )
 from fastapi_toolsets.db.core import _CommitOnResponseMiddleware
+from fastapi_toolsets.db.locks import _PENDING_UNLOCKS
 from fastapi_toolsets.db.testing import cleanup_tables, create_database
 from fastapi_toolsets.exceptions import (
     LockTimeoutError,
@@ -631,8 +633,99 @@ class TestLockTables:
         await db_session.rollback()
 
 
+async def _advisory_holders(session_maker: async_sessionmaker, key: int) -> int:
+    """Backends holding advisory locks on *key* (or the pair ending in *key*)."""
+    async with session_maker() as observer:
+        result = await observer.execute(
+            text(
+                "SELECT count(*) FROM pg_locks "
+                "WHERE locktype = 'advisory' AND objid = :key AND granted"
+            ),
+            {"key": key},
+        )
+        return result.scalar_one()
+
+
 class TestAdvisoryLock:
     """Session-level locks (released at block exit) and ``xact`` ones (at tx end)."""
+
+    @pytest.mark.parametrize("key", [1011, (7, 1011)], ids=["int", "pair"])
+    @pytest.mark.parametrize("shared", [False, True], ids=["exclusive", "shared"])
+    @pytest.mark.anyio
+    async def test_a_commit_inside_the_block_ends_the_lock(
+        self, engine, session_maker, key, shared
+    ):
+        """The commit gives the connection back to the pool, which unlocks it
+        there, re-entrant acquisitions included; block exit unlocks nothing."""
+        db = Database(engine=engine)
+        async with db.session() as session:
+            async with advisory_lock(session, key, shared=shared):
+                async with advisory_lock(session, key, shared=shared):
+                    await session.commit()
+                    assert await _advisory_holders(session_maker, 1011) == 0
+                    # The block goes on, on whatever connection comes next.
+                    await session.execute(select(1))
+                    async with advisory_lock(session, key, shared=shared):
+                        assert await _advisory_holders(session_maker, 1011) == 1
+
+        assert await _advisory_holders(session_maker, 1011) == 0
+
+    @pytest.mark.anyio
+    async def test_re_entrant_locks_stay_held_until_the_outer_block_exits(
+        self, session_maker
+    ):
+        async with session_maker() as holder:
+            async with advisory_lock(holder, 1012):
+                async with advisory_lock(holder, 1012):
+                    pass
+                assert await _advisory_holders(session_maker, 1012) == 1
+            assert await _advisory_holders(session_maker, 1012) == 0
+            await holder.commit()
+
+    @pytest.mark.anyio
+    async def test_a_failed_unlock_on_checkin_discards_the_connection(
+        self, session_maker, caplog
+    ):
+        """The backend is closed instead, which frees the lock, and the pool
+        reconnects."""
+        db = Database(DATABASE_URL, pool_size=1, max_overflow=0)
+        try:
+            async with db.session() as session, advisory_lock(session, 1013):
+                connection = await session.connection()
+                connection.info[_PENDING_UNLOCKS].insert(0, "SELECT 1/0")
+                with caplog.at_level(logging.WARNING):
+                    await session.commit()
+
+                assert "invalidating the connection" in caplog.text
+                assert await _advisory_holders(session_maker, 1013) == 0
+                assert (await session.execute(select(1))).scalar_one() == 1
+        finally:
+            await db.engine.dispose()
+
+    @pytest.mark.anyio
+    async def test_an_error_the_block_swallowed_surfaces_at_the_unlock(
+        self, engine, session_maker
+    ):
+        """The aborted transaction cannot unlock; the pool frees the lock."""
+        db = Database(engine=engine)
+        with pytest.raises(DBAPIError, match="current transaction is aborted"):
+            async with db.session() as session, advisory_lock(session, 1014):
+                with pytest.raises(DBAPIError, match="division by zero"):
+                    await session.execute(text("SELECT 1/0"))
+
+        assert await _advisory_holders(session_maker, 1014) == 0
+
+    @pytest.mark.anyio
+    async def test_an_invalidated_connection_takes_its_lock_with_it(
+        self, engine, session_maker
+    ):
+        db = Database(engine=engine)
+        with pytest.raises(PendingRollbackError):
+            async with db.session() as session, advisory_lock(session, 1015):
+                await (await session.connection()).invalidate()
+                assert await _advisory_holders(session_maker, 1015) == 0
+
+        assert await _advisory_holders(session_maker, 1015) == 0
 
     @pytest.mark.parametrize("key", [1001, (7, 42)], ids=["int", "pair"])
     @pytest.mark.parametrize("xact", [False, True], ids=["session", "xact"])
@@ -672,6 +765,80 @@ class TestAdvisoryLock:
                         ):
                             pass  # pragma: no cover
 
+    @pytest.mark.parametrize("xact", [False, True], ids=["session", "xact"])
+    @pytest.mark.anyio
+    async def test_timeout_leaves_the_callers_transaction_usable(
+        self, session_maker, xact
+    ):
+        """A timed-out acquire rolls back only its own savepoint, so earlier
+        flushed writes survive and commit."""
+        async with session_maker() as holder, session_maker() as contender:
+            async with holder.begin():
+                async with advisory_lock(holder, 1008):
+                    contender.add(Role(name="survives_advisory_timeout"))
+                    await contender.flush()
+                    with pytest.raises(LockTimeoutError):
+                        async with advisory_lock(
+                            contender, 1008, xact=xact, timeout="10ms"
+                        ):
+                            pass  # pragma: no cover
+                    await contender.commit()
+
+        assert await _role_exists(session_maker, "survives_advisory_timeout")
+
+    @pytest.mark.parametrize(
+        ("statement", "error"),
+        [("execute", "division by zero"), ("flush", "duplicate key")],
+    )
+    @pytest.mark.anyio
+    async def test_a_failed_block_keeps_its_error_and_frees_the_lock(
+        self, engine, session_maker, statement, error
+    ):
+        """An error that aborts the transaction is not masked by the unlock, and
+        the lock does not stay held on the pooled connection."""
+        db = Database(engine=engine)
+        with pytest.raises(DBAPIError, match=error):
+            async with db.session() as session, advisory_lock(session, 1009):
+                if statement == "execute":
+                    await session.execute(text("SELECT 1/0"))
+                else:
+                    session.add_all([Role(name="twice"), Role(name="twice")])
+                    await session.flush()
+
+        async with session_maker() as contender:
+            async with advisory_lock(contender, 1009, nowait=True) as taken:
+                assert taken is True
+
+    @pytest.mark.parametrize(
+        ("statement", "error"),
+        [("execute", "division by zero"), ("flush", "duplicate key")],
+    )
+    @pytest.mark.anyio
+    async def test_a_failed_block_in_a_savepoint_keeps_the_outer_transaction(
+        self, engine, session_maker, statement, error
+    ):
+        """Inside a savepoint the outer transaction survives the failed block."""
+        db = Database(engine=engine)
+        async with db.session() as session:
+            session.add(Tag(name="outer_survives"))
+            await session.flush()
+            with pytest.raises(DBAPIError, match=error):
+                async with transaction(session), advisory_lock(session, 1010):
+                    if statement == "execute":
+                        await session.execute(text("SELECT 1/0"))
+                    else:
+                        session.add_all([Role(name="twice"), Role(name="twice")])
+                        await session.flush()
+            assert (await session.execute(select(1))).scalar_one() == 1
+
+        async with session_maker() as verify:
+            found = await verify.execute(
+                select(Tag).where(Tag.name == "outer_survives")
+            )
+            assert found.scalar_one_or_none() is not None
+        # Released once the session gave its connection back to the pool.
+        assert await _advisory_holders(session_maker, 1010) == 0
+
     @pytest.mark.anyio
     async def test_session_lock_is_released_at_block_exit(self, session_maker):
         """Released even though the holder's transaction is still open."""
@@ -709,14 +876,15 @@ class TestAdvisoryLock:
                 ) as taken:
                     assert taken is True
 
+    @pytest.mark.parametrize("timeout", [None, "1s"], ids=["no_timeout", "timeout"])
     @pytest.mark.anyio
-    async def test_acquire_does_not_flush_pending_changes(self, db_session):
+    async def test_acquire_does_not_flush_pending_changes(self, db_session, timeout):
         """Lock SQL runs under ``no_autoflush``: SQLAlchemy 2.1 autoflushes on raw
         ``text()`` too, which would flush the caller's pending ORM changes."""
         role = Role(name="not_flushed_by_lock")
         db_session.add(role)
 
-        async with advisory_lock(db_session, 2001):
+        async with advisory_lock(db_session, 2001, timeout=timeout):
             assert role in db_session.new
 
     @pytest.mark.anyio
