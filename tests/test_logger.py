@@ -16,8 +16,8 @@ import pytest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from httpx import ASGITransport, AsyncClient
-from opentelemetry.sdk._logs import LoggerProvider
-from opentelemetry.sdk._logs.export import (
+from opentelemetry.sdk.logs import LoggerProvider
+from opentelemetry.sdk.logs.export import (
     InMemoryLogRecordExporter,
     SimpleLogRecordProcessor,
 )
@@ -832,7 +832,7 @@ class TestOtelBridge:
         assert "span_id" not in record.attributes
 
     def test_does_not_forward_the_opentelemetry_sdk_own_records(self, exporter):
-        get_logger("opentelemetry.sdk._logs").warning("export failed")
+        get_logger("opentelemetry.sdk.logs").warning("export failed")
 
         assert exporter.get_finished_logs() == ()
 
