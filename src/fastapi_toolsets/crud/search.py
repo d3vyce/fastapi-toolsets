@@ -117,8 +117,9 @@ class SearchPlan:
     The page form joins every relationship field: a to-one join cannot fan
     out, and a join keeps the scan parallel and lets LIMIT stop early. The
     aggregate form filters to-many fields with ``IN (subquery)`` instead,
-    so COUNT and facets do not fan out. Both forms subquery the fields
-    whose joins would bring a table in twice.
+    so COUNT and facets do not fan out, unless another join reads the
+    same related row. Both forms subquery the fields whose joins would
+    bring a table in twice.
     """
 
     page_filters: list["ColumnElement[bool]"]
@@ -191,8 +192,11 @@ def build_search_plan(
     page = _render_search(*_untangle(entries, [], other_joins), config.match_mode)
     related = [e for e in entries if e[0]]
     to_many = [e for e in related if is_to_many(e[0])]
+    if any(_shares_joined_row(rels, other_joins) for rels, _ in to_many):
+        # Another filter reads the same joined related row: keep the joins.
+        agg = page
     # All or nothing, so the aggregate form matches the page form exactly.
-    if related and _all_semi_joinable(related):
+    elif related and _all_semi_joinable(related):
         agg = _render_search([], entries, config.match_mode)
     elif to_many and _all_semi_joinable(to_many):
         # Not `e not in to_many`: == on relationship attributes builds SQL.
@@ -224,6 +228,17 @@ def _joins_collide(paths: Sequence[Sequence[Any]], other_joins: Sequence[Any]) -
         if seen.intersection(tables):
             return True
         seen.update(tables)
+    return False
+
+
+def _shares_joined_row(rels: Sequence[Any], other_joins: Sequence[Any]) -> bool:
+    """True if *other_joins* also join a related row of *rels* past a collection."""
+    joined = {str(join) for join in other_joins}
+    crossed = False
+    for rel in rels:
+        crossed = crossed or rel.property.uselist
+        if crossed and str(rel) in joined:
+            return True
     return False
 
 

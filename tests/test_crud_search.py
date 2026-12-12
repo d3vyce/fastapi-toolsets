@@ -277,6 +277,10 @@ class _CrateRead(PydanticBase):
     id: int
 
 
+class _NodeRead(PydanticBase):
+    id: int
+
+
 class _UserFilter(BaseModel):
     username: str | None = None
     is_active: bool | None = None
@@ -1645,6 +1649,40 @@ class TestFacets:
             assert result.filter_attributes["is_published"] == [False]
 
     @pytest.mark.anyio
+    async def test_to_many_search_and_filter_by_match_one_row_everywhere(
+        self, db_session
+    ):
+        author, *_ = await _users(db_session, "writer")
+        red, blue, both = Tag(name="red"), Tag(name="blue"), Tag(name="red blue")
+        db_session.add_all(
+            [
+                Post(
+                    title="a", author_id=author.id, is_published=True, tags=[red, blue]
+                ),
+                Post(title="b", author_id=author.id, tags=[both]),
+            ]
+        )
+        await db_session.flush()
+        crud = CrudFactory(
+            Post,
+            searchable_fields=[(Post.tags, Tag.name)],
+            facet_fields=[Post.is_published, (Post.tags, Tag.name)],
+        )
+
+        result = await crud.offset_paginate(
+            db_session,
+            items_per_page=1,
+            search="red",
+            filter_by={"tags__name": ["blue", "red blue"]},
+            schema=_PostTitle,
+        )
+
+        assert [p.title for p in result.data] == ["b"]
+        assert result.pagination.total_count == 1
+        assert result.filter_attributes is not None
+        assert result.filter_attributes["is_published"] == [False]
+
+    @pytest.mark.anyio
     async def test_cursor_facets_describe_the_whole_result(self, db_session):
         await _posts_with_tags(db_session)
 
@@ -1939,6 +1977,39 @@ class TestFilterBy:
             )
 
         assert sorted(c.id for c in page.data) == expected
+
+    @pytest.mark.anyio
+    async def test_a_self_referential_key_with_filters_keeps_the_aggregates(
+        self, engine
+    ):
+        crud = CrudFactory(_Node, facet_fields=[_Node.name, (_Node.parent, _Node.name)])
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            session.add(_Node(id=1, name="boss"))
+            await session.flush()
+            session.add_all(
+                [
+                    _Node(id=2, name="a", parent_id=1),
+                    _Node(id=3, name="b", parent_id=1),
+                    _Node(id=4, name="c", parent_id=2),
+                ]
+            )
+            await session.commit()
+
+            page = await crud.offset_paginate(
+                session,
+                # The parent itself is filtered out, but still names the children.
+                filters=[_Node.id > 1],
+                filter_by={"parent__name": ["boss"]},
+                items_per_page=1,
+                schema=_NodeRead,
+            )
+
+        assert page.pagination.total_count == 2
+        assert page.filter_attributes is not None
+        assert page.filter_attributes["name"] == ["a", "b"]
 
     @pytest.mark.parametrize(
         ("col_type", "value", "fits"),
