@@ -1,6 +1,7 @@
 """Search utilities for AsyncCrud."""
 
 import functools
+import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal, localcontext
@@ -635,6 +636,18 @@ def _coerce_enum(enum_class: Any, value: Any) -> Any:
     return value if isinstance(value, enum_class) else enum_class[value]
 
 
+def _coerce_enum_value(values: frozenset[str], value: Any) -> Any:
+    """*value* if it is one of the enum's declared string values."""
+    if value not in values:
+        raise ValueError(f"{value!r} is not a value of the enum")
+    return value
+
+
+def _coerce_uuid_string(value: Any) -> str:
+    """*value* as a UUID string, for a ``Uuid(as_uuid=False)`` column."""
+    return str(uuid.UUID(str(value)))
+
+
 @functools.cache
 def _validator(python_type: type) -> Callable[[Any], Any]:
     """Pydantic validator for *python_type*, built once per type."""
@@ -656,11 +669,23 @@ def _numeric_limit(precision: int, scale: int) -> Decimal:
         return Decimal(10) ** (precision - scale) - Decimal(5).scaleb(-scale - 1)
 
 
-def _coerce_decimal(limit: Decimal, value: Any) -> Decimal:
-    """*value* as a Decimal whose magnitude stays below *limit*."""
+def _fraction_digits(number: Decimal) -> int:
+    """Digits after the point of a finite *number*, trailing zeros left out."""
+    _, digits, exponent = number.as_tuple()
+    significant = "".join(map(str, digits)).rstrip("0")
+    if not significant:
+        return 0
+    return max(0, -int(exponent) - (len(digits) - len(significant)))
+
+
+def _coerce_decimal(limit: Decimal, scale: int, value: Any) -> Decimal:
+    """*value* as a Decimal below *limit*, with at most *scale* decimals."""
     number = _validator(Decimal)(value)
     if not number.is_finite() or abs(number) >= limit:
         raise ValueError(f"{number} does not fit the numeric column")
+    # Postgres would round the extra decimals and match another value.
+    if _fraction_digits(number) > scale:
+        raise ValueError(f"{number} has more than {scale} decimals")
     return number
 
 
@@ -676,8 +701,10 @@ def _coercer(col_type: Any) -> Callable[[Any], Any]:
     """Convert a filter value, often a query string, to the column's Python type."""
     if isinstance(col_type, Boolean):
         return _coerce_bool
-    if isinstance(col_type, Enum) and col_type.enum_class is not None:
-        return functools.partial(_coerce_enum, col_type.enum_class)
+    if isinstance(col_type, Enum):
+        if col_type.enum_class is not None:
+            return functools.partial(_coerce_enum, col_type.enum_class)
+        return functools.partial(_coerce_enum_value, frozenset(col_type.enums))
     if isinstance(col_type, ARRAY):
         return _coercer(col_type.item_type)
     if isinstance(col_type, String) or not isinstance(col_type, _EQUALITY_TYPES):
@@ -688,11 +715,14 @@ def _coercer(col_type: Any) -> Callable[[Any], Any]:
     # Float subclasses Numeric, but counts its precision in binary digits.
     numeric = isinstance(col_type, Numeric) and not isinstance(col_type, Float)
     if numeric and col_type.precision is not None:
-        limit = _numeric_limit(col_type.precision, col_type.scale or 0)
-        return functools.partial(_coerce_decimal, limit)
+        scale = col_type.scale or 0
+        limit = _numeric_limit(col_type.precision, scale)
+        return functools.partial(_coerce_decimal, limit, scale)
     if isinstance(col_type, (DateTime, Time)):
         timezone = bool(col_type.timezone)
         return functools.partial(_coerce_moment, col_type.python_type, timezone)
+    if isinstance(col_type, Uuid) and not col_type.as_uuid:
+        return _coerce_uuid_string
     return _validator(col_type.python_type)
 
 
