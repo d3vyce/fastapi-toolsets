@@ -91,9 +91,11 @@ The request is committed as a single transaction:
 - **Atomicity**: multi-write endpoints roll back as a unit on failure.
 - **Errors roll back**: on a raised exception the session rolls back and nothing is committed.
 
-If the commit itself fails, for example on a unique constraint that was never flushed in the endpoint, the middleware answers with the app's exception handler for that error, such as the [constraint violation handler](exceptions.md#constraint-violations) of `init_exceptions_handlers`. Without a handler for that error class, the request ends in a 500.
+If the commit itself fails, for example on a unique constraint that was never flushed in the endpoint, the middleware answers with the app's exception handler for that error, such as the [constraint violation handler](exceptions.md#constraint-violations) of `init_exceptions_handlers`. That response replaces the endpoint's, and the endpoint's background tasks do not run. Without a handler for that error class, the request ends in a 500.
 
 Without `install`, the session commits in the dependency teardown, which runs after the response has been sent.
+
+`Depends(db)` also works in a WebSocket endpoint. The middleware does not apply there, so the session commits when the dependency closes after the endpoint returns, and rolls back if the endpoint raises.
 
 !!! warning "Streaming / SSE endpoints"
     For a `StreamingResponse` / `EventSourceResponse`, the commit fires at the **start** of the stream. A stream that **writes** must open a short-lived session per write with [`db.session()`](#session-context-manager); the start-time commit will not flush writes made later during the stream.
@@ -128,6 +130,9 @@ async def seed():
     async with db.session() as session:
         ...
 ```
+
+!!! warning "Inject the request session with `Depends(db)`"
+    Do not use `Depends(db.session)` in an endpoint. Since FastAPI 0.168 it runs instead of failing, but it opens a separate session that is not the request session and commits only after the response has been sent.
 
 ## Transactions
 
