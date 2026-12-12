@@ -183,6 +183,12 @@ def _apply_joins(q: Any, joins: JoinType | None, outer_join: bool) -> Any:
     return q
 
 
+def _identity(mapper: Any, obj: Any) -> Any:
+    """*obj*'s primary key: the value, or a tuple of them."""
+    key = mapper.primary_key_from_instance(obj)
+    return key[0] if len(key) == 1 else tuple(key)
+
+
 def _repeats_rows(joins: JoinType | None, *rel_lists: Sequence[Any] | None) -> bool:
     """True if a join can repeat an entity.
 
@@ -392,12 +398,12 @@ class AsyncCrud(Generic[ModelType]):
             # The write returned the generated columns unless something expired.
             if is_expired(instance):
                 await session.refresh(instance)
-            return cast(ModelType, instance)
-        session.expire(instance)
-        assert state.identity is not None
-        await cls.get(
-            session, [a == v for a, v in zip(cls._pk_attrs(), state.identity)]
-        )
+        else:
+            session.expire(instance)
+            assert state.identity is not None
+            await cls.get(
+                session, [a == v for a, v in zip(cls._pk_attrs(), state.identity)]
+            )
         if missing := [k for k in loaded if k in state.unloaded]:
             await session.refresh(instance, attribute_names=missing)
         return cast(ModelType, instance)
@@ -409,6 +415,7 @@ class AsyncCrud(Generic[ModelType]):
         obj: BaseModel,
         *,
         only_set: bool = False,
+        skip_none: bool = False,
     ) -> dict[str, list[Any]]:
         """Resolve M2M fields from a Pydantic schema into related model instances.
 
@@ -416,6 +423,7 @@ class AsyncCrud(Generic[ModelType]):
             session: DB async session
             obj: Pydantic model containing M2M ID fields
             only_set: If True, only process fields explicitly set on the schema
+            skip_none: If True, leave out fields whose value is None
 
         Returns:
             Dict mapping relationship attr names to lists of related instances
@@ -426,22 +434,29 @@ class AsyncCrud(Generic[ModelType]):
 
         for schema_field, rel in cls.m2m_fields.items():
             rel_attr = rel.property.key
-            related_model = rel.property.mapper.class_
+            mapper = rel.property.mapper
+            related_model = mapper.class_
             if only_set and schema_field not in obj.model_fields_set:
                 continue
             ids = getattr(obj, schema_field, None)
+            if ids is None and skip_none:
+                continue
             if ids is not None:
+                # A repeated id links the row once.
+                ids = list(dict.fromkeys(ids))
                 related = (
                     (
                         await session.execute(
-                            select(related_model).where(related_model.id.in_(ids))
+                            select(related_model).where(
+                                key_expr(mapper.primary_key).in_(ids)
+                            )
                         )
                     )
                     .scalars()
                     .all()
                 )
                 if len(related) != len(ids):
-                    found_ids = {r.id for r in related}
+                    found_ids = {_identity(mapper, r) for r in related}
                     missing = set(ids) - found_ids
                     raise NotFoundError(
                         f"Related {related_model.__name__} not found for IDs: {missing}"
@@ -1090,7 +1105,7 @@ class AsyncCrud(Generic[ModelType]):
                     setattr(db_model, rel_attr, related_instances)
 
             session.add(db_model)
-            loaded = loaded_relationships(db_model) if cls.default_load_options else ()
+            loaded = loaded_relationships(db_model)
         result = await cls._refresh_after_write(session, db_model, loaded=loaded)
         if schema:
             return Response(data=schema.model_validate(result))
@@ -1450,7 +1465,9 @@ class AsyncCrud(Generic[ModelType]):
             m2m_load_options: list[ExecutableOption] = []
             if m2m_exclude and cls.m2m_fields:
                 for schema_field, rel in cls.m2m_fields.items():
-                    if schema_field in obj.model_fields_set:
+                    if schema_field in obj.model_fields_set and not (
+                        exclude_none and getattr(obj, schema_field, None) is None
+                    ):
                         m2m_load_options.append(selectinload(rel))
 
             db_model = await cls.get(
@@ -1468,10 +1485,12 @@ class AsyncCrud(Generic[ModelType]):
                 setattr(db_model, key, value)
 
             if m2m_exclude:
-                m2m_resolved = await cls._resolve_m2m(session, obj, only_set=True)
+                m2m_resolved = await cls._resolve_m2m(
+                    session, obj, only_set=True, skip_none=exclude_none
+                )
                 for rel_attr, related_instances in m2m_resolved.items():
                     setattr(db_model, rel_attr, related_instances)
-            loaded = loaded_relationships(db_model) if cls.default_load_options else ()
+            loaded = loaded_relationships(db_model)
         db_model = await cls._refresh_after_write(session, db_model, loaded=loaded)
         if schema:
             return Response(data=schema.model_validate(db_model))
