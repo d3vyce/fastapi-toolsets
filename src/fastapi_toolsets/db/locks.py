@@ -3,18 +3,52 @@
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from enum import Enum
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import asyncpg
+from sqlalchemy import event, text
 from sqlalchemy import exc as sa_exc
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import Pool
 
 from .._orm import TablesStatement
 from ..exceptions import LockTimeoutError, PoolExhaustedError
+from ..logger import get_logger
 
 _SessionT = TypeVar("_SessionT", bound=AsyncSession)
+_logger = get_logger()
+
+# Unlock statements of the session-level advisory locks a pooled connection
+# still holds, kept in the connection's ``info``.
+_PENDING_UNLOCKS = "_ft_pending_advisory_unlocks"
+
+
+@event.listens_for(Pool, "checkin")
+def _unlock_on_checkin(dbapi_connection: Any, connection_record: Any) -> None:
+    """Release the advisory locks a connection still holds as it returns to the pool."""
+    pending = connection_record.info.pop(_PENDING_UNLOCKS, None)
+    if not pending:
+        return
+    statements = list(pending)
+    pending.clear()  # in place: the blocks that took the locks see it
+    if dbapi_connection is None:  # invalidated: the backend and its locks are gone
+        return
+    try:
+        cursor = dbapi_connection.cursor()
+        try:
+            for statement in statements:
+                cursor.execute(statement)
+        finally:
+            cursor.close()
+        dbapi_connection.rollback()
+    except Exception as e:
+        _logger.warning(
+            "Releasing advisory locks at checkin failed; invalidating the connection",
+            exc_info=e,
+        )
+        # Closing the backend releases its locks; the pool reconnects.
+        connection_record.invalidate(e)
 
 
 def _is_lock_not_available(e: sa_exc.DBAPIError) -> bool:
@@ -196,9 +230,11 @@ async def advisory_lock(
         k1, k2 = key
         args = "CAST(:k1 AS integer), CAST(:k2 AS integer)"
         params: dict[str, int] = {"k1": k1, "k2": k2}
+        literal = f"CAST({int(k1)} AS integer), CAST({int(k2)} AS integer)"
     else:
         args = ":k"
         params = {"k": key}
+        literal = f"CAST({int(key)} AS bigint)"
 
     acquire_sql = text(f"SELECT {acquire_fn}({args})")
     release_sql = text(f"SELECT {release_fn}({args})")
@@ -208,9 +244,15 @@ async def advisory_lock(
     # caller's pending ORM changes, raw ``text()`` included.
     try:
         with session.no_autoflush:
+            connection = await session.connection()
             if timeout is not None and not nowait:
                 await session.execute(text(f"SET LOCAL lock_timeout='{timeout}'"))
-            result = await session.execute(acquire_sql, params)
+                # A timeout aborts the transaction: keep it to a Core savepoint,
+                # which unlike ``begin_nested()`` does not flush.
+                async with connection.begin_nested():
+                    result = await session.execute(acquire_sql, params)
+            else:
+                result = await session.execute(acquire_sql, params)
     except sa_exc.DBAPIError as e:
         if _is_lock_not_available(e):
             raise LockTimeoutError(
@@ -218,9 +260,32 @@ async def advisory_lock(
             ) from e
         raise  # pragma: no cover
     acquired = result.scalar_one() if nowait else True
-    try:
+    if not acquired or xact:
         yield acquired
-    finally:
-        if acquired and not xact:
+        return
+
+    # Should the connection go back to the pool before the block ends (a
+    # commit or rollback inside it), the pool unlocks it there.
+    unlock = f"SELECT {release_fn}({literal})"
+    pending: list[str] = connection.info.setdefault(_PENDING_UNLOCKS, [])
+    pending.append(unlock)
+
+    async def release(*, failing: bool) -> None:
+        if unlock not in pending:  # already unlocked by the pool
+            return
+        try:
             with session.no_autoflush:
                 await session.execute(release_sql, params)
+        except Exception:
+            # An aborted transaction cannot unlock: leave it to the pool.
+            if not failing:
+                raise
+        else:
+            pending.remove(unlock)
+
+    try:
+        yield acquired
+    except BaseException:
+        await release(failing=True)
+        raise
+    await release(failing=False)

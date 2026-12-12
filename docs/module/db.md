@@ -245,9 +245,9 @@ A session-level lock is wrong here. [`db.install`](#committing-before-the-respon
 Keep the session-level default when the critical section is self-contained, for example one worker at a time over work that is not read back through the same transaction.
 
 !!! note
-    A session-level lock is tied to the database connection, not the SQLAlchemy transaction, so it is released when the context exits even if the surrounding transaction is still open. For the same reason it is unsafe behind a transaction-mode pooler, which hands the server connection to another client between statements. `xact=True` does not have that problem: the lock and the pooler's connection assignment end together.
+    A session-level lock is tied to the database connection, not the SQLAlchemy transaction, so it is released when the context exits even if the surrounding transaction is still open. For the same reason it is unsafe behind a transaction-mode pooler, which hands the server connection to another client between statements. `xact=True` does not have that problem: the lock and the pooler's connection assignment end together. A commit or rollback inside the block gives the connection back to the pool, and the pool releases the lock there, so the lock ends at that commit: use `xact=True` to hold it for the transaction. If the block fails with an error that aborts the transaction, that error propagates and the lock is released when the session gives its connection back.
 
-    `timeout` issues `SET LOCAL lock_timeout` on the session you pass, so it stays in effect for the rest of that transaction.
+    `timeout` issues `SET LOCAL lock_timeout` on the session you pass, so it stays in effect for the rest of that transaction. The acquisition runs in a savepoint, so a `LockTimeoutError` leaves the transaction and its earlier writes usable; that savepoint does not flush pending ORM changes.
 
 ## Row-change polling
 
