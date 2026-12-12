@@ -24,6 +24,7 @@ class MetricsRegistry:
     def __init__(self) -> None:
         self._metrics: dict[str, Metric] = {}
         self._instances: dict[str, Any] = {}
+        self._included: list[MetricsRegistry] = []
 
     def register(
         self,
@@ -90,6 +91,14 @@ class MetricsRegistry:
                     f"Metric '{metric_name}' already exists in the current registry"
                 )
             self._metrics[metric_name] = definition
+        self._included.append(registry)
+
+    def _set_instance(self, name: str, instance: Any) -> None:
+        """Store a provider's instance here and in the registries that define it."""
+        self._instances[name] = instance
+        for registry in self._included:
+            if name in registry._metrics:
+                registry._set_instance(name, instance)
 
     def get_all(self) -> list[Metric]:
         """Get all registered metric definitions."""

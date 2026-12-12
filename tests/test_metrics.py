@@ -86,6 +86,23 @@ class TestMetricsRegistry:
         assert init_metrics(app, registry) is app
         assert isinstance(registry.get("gauge"), Gauge)
 
+    def test_included_registries_see_the_instances_init_creates(self):
+        child = _gauge_registry("included_test_gauge", 1)
+        middle, parent, sibling = (
+            MetricsRegistry(),
+            MetricsRegistry(),
+            MetricsRegistry(),
+        )
+        middle.include_registry(child)
+        parent.include_registry(middle)
+        parent.include_registry(sibling)
+
+        init_metrics(FastAPI(), parent)
+
+        assert child.get("gauge") is middle.get("gauge") is parent.get("gauge")
+        with pytest.raises(KeyError, match="Unknown metric"):
+            sibling.get("gauge")
+
     @pytest.mark.parametrize(
         ("name", "message"),
         [("gauge", "not been initialized yet"), ("nonexistent", "Unknown metric")],
