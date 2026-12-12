@@ -689,10 +689,12 @@ Atomic `INSERT ... ON CONFLICT DO UPDATE` using PostgreSQL:
 await UserCrud.upsert(
     session=session,
     obj=UserCreateSchema(email="alice@example.com", username="alice"),
-    index_elements=[User.email],
-    set_={"username"},
+    index_elements=["email"],
+    set_=UserUpdateSchema(username="alice"),
 )
 ```
+
+Without `set_`, a conflict does nothing. When the conflict leaves the row unchanged (no `set_`, or a `where` that does not match), the existing row matching `index_elements` is returned, or `None` when `obj` leaves one of those columns unset.
 
 ## Response serialization
 

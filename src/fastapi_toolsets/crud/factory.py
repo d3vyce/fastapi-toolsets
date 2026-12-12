@@ -16,6 +16,7 @@ from typing import Any, ClassVar, Generic, Literal, Self, TypeAlias, cast, overl
 from fastapi import Query
 from pydantic import BaseModel
 from sqlalchemy import (
+    Column,
     Date,
     DateTime,
     Float,
@@ -34,7 +35,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, QueryableAttribute, aliased, selectinload
-from sqlalchemy.orm.attributes import instance_state
+from sqlalchemy.orm.attributes import instance_state, set_committed_value
 from sqlalchemy.sql import operators
 from sqlalchemy.sql.base import ExecutableOption
 from sqlalchemy.sql.elements import UnaryExpression
@@ -1518,7 +1519,9 @@ class AsyncCrud(Generic[ModelType]):
             where: WHERE clause for ON CONFLICT DO UPDATE
 
         Returns:
-            Model instance
+            The inserted or updated row. When the conflict leaves the row
+            unchanged, the existing row matching *index_elements*, or None if
+            *obj* leaves one of them unset.
         """
         async with transaction(session):
             values = obj.model_dump(exclude_unset=True)
@@ -1531,16 +1534,55 @@ class AsyncCrud(Generic[ModelType]):
                 )
             else:
                 q = q.on_conflict_do_nothing(index_elements=index_elements)
-            q = q.returning(cls.model)
+            columns = [
+                getattr(cls.model, prop.key)
+                for prop in cls.model.__mapper__.column_attrs
+                if isinstance(prop.columns[0], Column)
+            ]
+            q = q.returning(cls.model, *columns)
             result = await session.execute(q)
             try:
-                db_model = result.unique().scalar_one()
+                # A joined eager collection needs unique(); key it on the entity,
+                # as JSON or ARRAY values in the row cannot be hashed.
+                db_model, *current = result.unique(lambda row: id(row[0])).one()
+                # A row already in the session keeps its old values otherwise.
+                # populate_existing would also unload its relationships.
+                for attr, value in zip(columns, current):
+                    set_committed_value(db_model, attr.key, value)
             except NoResultFound:
-                db_model = await cls.first(
-                    session=session,
-                    filters=[getattr(cls.model, k) == v for k, v in values.items()],
+                # The row left unchanged is the one matching the conflict target.
+                filters = cls._conflict_filters(values, index_elements)
+                db_model = (
+                    await cls.first(session=session, filters=filters)
+                    if filters is not None
+                    else None
                 )
-        return cast(ModelType | None, db_model)
+            loaded = loaded_relationships(db_model) if db_model is not None else ()
+        if db_model is not None:
+            db_model = await cls._refresh_after_write(session, db_model, loaded=loaded)
+        return db_model
+
+    @classmethod
+    def _conflict_filters(
+        cls: type[Self], values: dict[str, Any], index_elements: Sequence[Any]
+    ) -> list[Any] | None:
+        """Filters selecting the row that *values* conflict with on *index_elements*.
+
+        None when *values* do not set every column of *index_elements*.
+        """
+        by_name = {
+            getattr(prop.columns[0], "name", None): prop.key
+            for prop in cls.model.__mapper__.column_attrs
+        }
+        keys = [
+            by_name.get(e) if isinstance(e, str) else getattr(e, "key", None)
+            for e in index_elements
+        ]
+        found = [k for k in keys if k is not None and k in values]
+        if len(found) < len(keys):
+            # An expression or a column left to its default: the row is unknown.
+            return None
+        return [getattr(cls.model, k) == values[k] for k in found]
 
     @overload
     @classmethod

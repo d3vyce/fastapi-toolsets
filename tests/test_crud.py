@@ -5,7 +5,16 @@ from typing import Any, Generic, TypeVar
 
 import pytest
 from pydantic import BaseModel
-from sqlalchemy import Column, ForeignKey, String, Table, select
+from sqlalchemy import (
+    JSON,
+    Column,
+    ForeignKey,
+    String,
+    Table,
+    UniqueConstraint,
+    select,
+    text,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -36,6 +45,7 @@ from .conftest import (
     RoleCreate,
     RoleCrud,
     RoleUpdate,
+    RoleUsersLoadCrud,
     Tag,
     TagCreate,
     TagCrud,
@@ -87,6 +97,45 @@ class _Doc(_LocalBase):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     labels: Mapped[list[_Label]] = relationship(secondary=_doc_labels)
+
+
+class _Shelf(_LocalBase):
+    """A model with a JSON column and a joined eager collection."""
+
+    __tablename__ = "shelves"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(20), unique=True)
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    books: Mapped[list["_Book"]] = relationship(lazy="joined")
+
+
+class _Book(_LocalBase):
+    __tablename__ = "books"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    shelf_id: Mapped[int] = mapped_column(ForeignKey("shelves.id"))
+
+
+class _Slot(_LocalBase):
+    """A unique pair whose second column has a server default."""
+
+    __tablename__ = "slots"
+    __table_args__ = (UniqueConstraint("name", "kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(20), server_default=text("'x'"))
+
+
+class _SlotCreate(BaseModel):
+    name: str
+    kind: str | None = None
+
+
+class _ShelfCreate(BaseModel):
+    name: str
+    meta: dict[str, Any] | None = None
 
 
 class _DocCreate(BaseModel):
@@ -684,6 +733,103 @@ class TestWrite:
         assert unchanged is not None and unchanged.id == created.id
         assert await db_session.scalar(select(Role.name)) == "owner"
         assert await RoleCrud.count(db_session) == 1
+
+    @pytest.mark.anyio
+    async def test_upsert_without_a_change_returns_the_conflicting_row(
+        self, db_session
+    ):
+        created = await create_role(db_session, "admin")
+
+        skipped = await RoleCrud.upsert(
+            db_session, RoleCreate(id=uuid.uuid4(), name="admin"), ["name"]
+        )
+        unmet = await RoleCrud.upsert(
+            db_session,
+            RoleCreate(id=created.id, name="other"),
+            ["id"],
+            set_=RoleUpdate(name="x"),
+            where=Role.name == "nobody",
+        )
+
+        assert skipped is not None and skipped.id == created.id
+        assert unmet is not None and unmet.id == created.id
+        assert unmet.name == "admin"
+        assert await RoleCrud.count(db_session) == 1
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "crud", [RoleCrud, RoleUsersLoadCrud], ids=["plain", "options"]
+    )
+    async def test_upsert_returns_loaded_values_after_its_commit(
+        self, db_session_any, crud
+    ):
+        created = await create_role(db_session_any, "admin")
+        role_id = created.id
+        # No open transaction, so the upsert commits instead of a savepoint.
+        await db_session_any.commit()
+
+        updated = await crud.upsert(
+            db_session_any,
+            RoleCreate(id=role_id, name="admin"),
+            ["id"],
+            set_=RoleUpdate(name="owner"),
+        )
+        assert updated is not None and updated.name == "owner"
+        await db_session_any.commit()
+        inserted = await crud.upsert(db_session_any, RoleCreate(name="new"), ["name"])
+
+        assert inserted is not None and inserted.name == "new"
+
+    @pytest.mark.anyio
+    async def test_upsert_update_refreshes_a_row_already_in_the_session(
+        self, db_session
+    ):
+        created = await create_role(db_session, "admin")
+        role = await RoleCrud.get(
+            db_session, [Role.id == created.id], load_options=[selectinload(Role.users)]
+        )
+
+        updated = await RoleCrud.upsert(
+            db_session,
+            RoleCreate(id=role.id, name="admin"),
+            ["id"],
+            set_=RoleUpdate(name="owner"),
+        )
+
+        assert updated is role
+        assert updated.name == "owner"
+        assert updated.users == []
+
+    @pytest.mark.anyio
+    async def test_upsert_with_a_joined_eager_collection(self, engine):
+        crud = CrudFactory(_Shelf)
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            await crud.upsert(session, _ShelfCreate(name="a"), ["name"])
+            updated = await crud.upsert(
+                session,
+                _ShelfCreate(name="a"),
+                ["name"],
+                set_=_ShelfCreate(name="a", meta={"k": 1}),
+            )
+
+            assert updated is not None and updated.meta == {"k": 1}
+
+    @pytest.mark.anyio
+    async def test_upsert_without_a_conflict_column_returns_none(self, engine):
+        """A conflict column left to its default cannot pick the row out."""
+        crud = CrudFactory(_Slot)
+        target = ["name", "kind"]
+        async with (
+            created_tables(engine, _LocalBase.metadata),
+            async_sessionmaker(engine, expire_on_commit=False)() as session,
+        ):
+            await crud.upsert(session, _SlotCreate(name="a", kind="a"), target)
+            await crud.upsert(session, _SlotCreate(name="a"), target)
+
+            assert await crud.upsert(session, _SlotCreate(name="a"), target) is None
 
     @pytest.mark.anyio
     async def test_delete_removes_rows_and_m2m_links_only(self, db_session):

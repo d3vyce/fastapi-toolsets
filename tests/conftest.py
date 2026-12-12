@@ -451,6 +451,7 @@ PostTagsLoadCrud = CrudFactory(
     m2m_fields={"tag_ids": Post.tags},
 )
 UserRoleLoadCrud = CrudFactory(User, default_load_options=[selectinload(User.role)])
+RoleUsersLoadCrud = CrudFactory(Role, default_load_options=[selectinload(Role.users)])
 EventCrud = CrudFactory(Event)
 EventDateTimeCursorCrud = CrudFactory(Event, cursor_column=Event.occurred_at)
 EventDateCursorCrud = CrudFactory(Event, cursor_column=Event.scheduled_date)
