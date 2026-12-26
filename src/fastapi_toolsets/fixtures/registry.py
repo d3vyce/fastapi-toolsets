@@ -1,13 +1,17 @@
 """Fixture system with dependency management and context support."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, cast
 
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase
 
 from .enum import Context
+
+AfterLoad = Callable[[AsyncSession, list[Any]], Awaitable[None] | None]
+"""Sync or async hook called with the session and the rows a fixture loaded."""
 
 
 def _normalize_contexts(
@@ -30,6 +34,7 @@ class Fixture:
     func: Callable[[], Sequence[DeclarativeBase]]
     depends_on: list[str] = field(default_factory=list)
     contexts: list[str] = field(default_factory=lambda: [Context.BASE])
+    after_load: AfterLoad | None = None
 
 
 class FixtureRegistry:
@@ -103,6 +108,7 @@ class FixtureRegistry:
         name: str | None = None,
         depends_on: list[str] | None = None,
         contexts: list[str | Enum] | None = None,
+        after_load: AfterLoad | None = None,
     ) -> Callable[..., Any]:
         """Register a fixture function.
 
@@ -114,6 +120,9 @@ class FixtureRegistry:
             depends_on: List of fixture names this depends on
             contexts: List of contexts this fixture belongs to.  Both
                 :class:`Context` enum values and plain strings are accepted.
+            after_load: Sync or async hook called with the session and the
+                loaded rows, before they are committed. If it raises, the
+                fixture's rows are rolled back.
 
         Example:
             ```python
@@ -144,6 +153,7 @@ class FixtureRegistry:
                     func=fn,
                     depends_on=depends_on or [],
                     contexts=fixture_contexts,
+                    after_load=after_load,
                 )
             )
             return fn

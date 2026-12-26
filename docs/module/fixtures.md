@@ -150,6 +150,38 @@ await load_fixtures_by_context(
 )
 ```
 
+## Running an action after a load
+
+Pass `after_load` to run a custom action on the rows a fixture loaded, such as uploading the files they describe:
+
+```python
+async def push_files(session: AsyncSession, files: list[File]) -> None:
+    for file in files:
+        await s3.upload(file.key, SEED_DIR / file.key)
+
+
+@fixtures.register(contexts=[Context.DEVELOPMENT], after_load=push_files)
+def files():
+    return [File(id=1, key="report.pdf")]
+```
+
+The hook can be sync or async. It runs after the rows are written and before they are committed, so changes it makes to them are saved too. If it raises, that fixture's rows are rolled back and the error propagates; fixtures loaded before it are kept unless you opened the transaction yourself.
+
+The rows it receives depend on the strategy:
+
+| Strategy | Rows passed to the hook |
+|----------|-------------------------|
+| `LoadStrategy.INSERT` | Every row |
+| `LoadStrategy.MERGE` | Every row, on every load |
+| `LoadStrategy.SKIP_EXISTING` | Newly inserted rows only |
+
+The hook is not called when there are no rows. When a name has several context variants, each variant's hook only receives its own rows.
+
+!!! warning
+    External actions are not rolled back with the database. Make the hook safe to run again, for example by uploading to a fixed key.
+
+Pass `run_hooks=False` to `load_fixtures` or `load_fixtures_by_context` to skip the hooks. Generated pytest fixtures skip them unless you pass `run_hooks=True` to `register_fixtures`.
+
 ## Merging registries
 
 Split fixture definitions across modules and merge them:

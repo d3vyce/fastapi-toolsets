@@ -33,6 +33,7 @@ from fastapi_toolsets.fixtures.utils import (
     _instance_to_dict,
     _instance_to_dict_for_cls,
 )
+from fastapi_toolsets.models import UpdatedAtMixin
 from fastapi_toolsets.pytest import create_db_session
 
 from .conftest import (
@@ -91,6 +92,14 @@ class _KeyedPair(_LocalBase):
     __tablename__ = "_test_keyed_pairs"
     left: Mapped[int] = mapped_column("l", primary_key=True)
     right: Mapped[int] = mapped_column("r", primary_key=True)
+
+
+class _Stamped(_LocalBase, UpdatedAtMixin):
+    """A column with a SQL-expression ``onupdate``."""
+
+    __tablename__ = "_test_stamped"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    label: Mapped[str | None] = mapped_column("name")
 
 
 @pytest.fixture
@@ -904,6 +913,150 @@ class TestGeneratedKeys:
         result = await load_fixtures(local_session, registry, "pets", strategy=strategy)
 
         assert cast(_Pet, result["pets"][0]).owner_id == owner.id is not None
+
+
+class TestAfterLoad:
+    """after_load hooks run on the loaded rows, inside the fixture's transaction."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_receives_the_returned_rows(self, db_session, strategy):
+        calls: list[Any] = []
+
+        async def hook(session, rows):
+            calls.append((session, rows))
+
+        registry = FixtureRegistry()
+        _register(registry, "roles", [_role("a"), _role("b")], after_load=hook)
+
+        result = await load_fixtures(db_session, registry, "roles", strategy=strategy)
+
+        [(session, rows)] = calls
+        assert session is db_session
+        assert len(rows) == 2
+        assert all(a is b for a, b in zip(rows, result["roles"], strict=True))
+
+    @pytest.mark.anyio
+    async def test_skip_existing_passes_new_rows_only(self, db_session):
+        seen: list[list[str]] = []
+        old, new = _role("old"), _role("new")
+        await _load(db_session, "roles", [old])
+        registry = FixtureRegistry()
+        _register(
+            registry,
+            "roles",
+            [old, new],
+            after_load=lambda _, rows: seen.append([r.name for r in rows]),
+        )
+
+        for _ in range(2):
+            await load_fixtures(
+                db_session, registry, "roles", strategy=LoadStrategy.SKIP_EXISTING
+            )
+
+        assert seen == [["new"]]
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_each_variant_gets_its_own_rows(self, db_session, strategy):
+        """Also when the variants mix models, which are written grouped."""
+        seen: dict[str, list[str]] = {}
+
+        def hook(key):
+            return lambda _, rows: seen.update(
+                {key: [getattr(r, "name", None) or r.username for r in rows]}
+            )
+
+        registry = FixtureRegistry()
+        _register(registry, "rows", [_role("r1"), _user("u1")], after_load=hook("base"))
+        _register(
+            registry,
+            "rows",
+            [_role("r2"), _user("u2")],
+            contexts=["testing"],
+            after_load=hook("testing"),
+        )
+        merged = FixtureRegistry()
+        merged.include_registry(registry)
+
+        await load_fixtures_by_context(db_session, merged, "testing", strategy=strategy)
+
+        assert seen == {"base": ["r1", "u1"], "testing": ["r2", "u2"]}
+
+    @pytest.mark.anyio
+    async def test_failure_rolls_back_only_its_fixture(self, local_session):
+        def fail(session, rows):
+            raise RuntimeError("upload failed")
+
+        registry = FixtureRegistry()
+        _register(registry, "people", [_Person(id=1, full_name="kept")])
+        _register(
+            registry,
+            "keyed",
+            [_Keyed(ident=1, label="dropped")],
+            depends_on=["people"],
+            after_load=fail,
+        )
+
+        with pytest.raises(RuntimeError, match="upload failed"):
+            await load_fixtures(local_session, registry, "keyed")
+
+        assert list(await _rows(local_session, _Person, "id")) == [1]
+        assert await _rows(local_session, _Keyed, "ident") == {}
+
+    @pytest.mark.anyio
+    async def test_changes_made_by_the_hook_are_saved(self, local_session):
+        """The UPDATE expires ``updated_at``, which is read back."""
+
+        def hook(session, rows):
+            rows[0].label = "from hook"
+
+        registry = FixtureRegistry()
+        _register(registry, "stamped", [_Stamped(id=1)], after_load=hook)
+
+        result = await load_fixtures(local_session, registry, "stamped")
+
+        row = cast(_Stamped, result["stamped"][0])
+        assert row.label == "from hook"
+        assert row.updated_at is not None
+        names = await local_session.execute(text("SELECT name FROM _test_stamped"))
+        assert names.scalars().all() == ["from hook"]
+
+    @pytest.mark.anyio
+    async def test_hook_may_roll_back_a_savepoint(self, local_session):
+        """A rollback expires the rows, primary key included."""
+
+        async def hook(session, rows):
+            with pytest.raises(RuntimeError):
+                async with session.begin_nested():
+                    rows[0].label = "undone"
+                    await session.flush()
+                    raise RuntimeError
+
+        registry = FixtureRegistry()
+        _register(registry, "keyed", [_Keyed(ident=1, label="seed")], after_load=hook)
+
+        result = await load_fixtures(local_session, registry, "keyed")
+
+        assert cast(_Keyed, result["keyed"][0]).label == "seed"
+
+    @pytest.mark.anyio
+    async def test_run_hooks_false_skips_them(self, db_session):
+        seen: list[Any] = []
+        registry = FixtureRegistry()
+        _register(
+            registry,
+            "roles",
+            [_role("a")],
+            after_load=lambda _, rows: seen.append(rows),
+        )
+
+        await load_fixtures(db_session, registry, "roles", run_hooks=False)
+        await load_fixtures_by_context(
+            db_session, registry, Context.BASE, run_hooks=False
+        )
+
+        assert seen == []
 
 
 class TestDefaultValuesRows:

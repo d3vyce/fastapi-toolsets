@@ -1,5 +1,6 @@
 """Fixture loading utilities for database seeding."""
 
+import inspect
 from collections.abc import Iterator
 from enum import Enum
 from typing import Any, cast
@@ -12,10 +13,11 @@ from sqlalchemy.orm import DeclarativeBase, selectinload
 from sqlalchemy.orm.exc import UnmappedColumnError
 from sqlalchemy.orm.interfaces import ExecutableOption, ORMOption
 
+from .._orm import is_expired
 from ..db import transaction
 from ..logger import get_logger
 from .enum import LoadStrategy
-from .registry import FixtureRegistry, _normalize_contexts
+from .registry import Fixture, FixtureRegistry, _normalize_contexts
 
 logger = get_logger()
 
@@ -263,7 +265,8 @@ async def _reload_with_relationships(
     if len(pk_cols) == 1:
         pk_key = cast(str, _attr_key(model, pk_cols[0]))
         pk_attr = getattr(model, pk_key)
-        pks = [getattr(inst, pk_key) for inst in instances]
+        # The identity stays readable on an expired row.
+        pks = [(sa_inspect(i).identity or (getattr(i, pk_key),))[0] for i in instances]
         result = await session.execute(
             select(model)
             .where(pk_attr.in_(pks))
@@ -276,7 +279,7 @@ async def _reload_with_relationships(
     # Composite PK: fall back to per-instance reload
     reloaded: list[DeclarativeBase] = []
     for instance in instances:
-        pk = _get_primary_key(instance)
+        pk = sa_inspect(instance).identity or _get_primary_key(instance)
         refreshed = await session.get(
             model,
             pk,
@@ -305,57 +308,89 @@ async def _refresh_loaded(
     return cast(list[DeclarativeBase], refreshed)
 
 
+async def _refresh_expired(
+    session: AsyncSession, instances: list[DeclarativeBase]
+) -> None:
+    """Flush the changes of the hooks and re-read the rows they expired."""
+    await session.flush()
+    await _refresh_loaded(
+        session,
+        [i for i in instances if sa_inspect(i).persistent and is_expired(i)],
+    )
+
+
 async def _load_ordered(
     session: AsyncSession,
     registry: FixtureRegistry,
     ordered_names: list[str],
     strategy: LoadStrategy,
     contexts: tuple[str, ...] | None = None,
+    *,
+    run_hooks: bool = True,
 ) -> dict[str, list[DeclarativeBase]]:
     """Load fixtures in order using batch Core INSERT statements."""
     results: dict[str, list[DeclarativeBase]] = {}
 
-    def build(name: str) -> list[DeclarativeBase]:
+    def build(name: str) -> list[tuple[Fixture, list[DeclarativeBase]]]:
         variants = (
             registry.get_load_variants(name, *contexts)
             if contexts is not None
             else registry.get_variants(name)
         )
-        return [inst for v in variants for inst in v.func()]
+        return [(v, list(v.func())) for v in variants]
 
     # MERGE checks every fixture before any write. The other strategies build
     # each fixture after its dependencies, which may read their generated keys.
-    built: dict[str, list[DeclarativeBase]] = {}
+    prebuilt: dict[str, list[tuple[Fixture, list[DeclarativeBase]]]] = {}
     if strategy is LoadStrategy.MERGE:
-        built = {name: build(name) for name in ordered_names}
-        for name, instances in built.items():
-            _require_primary_keys(name, instances)
+        prebuilt = {name: build(name) for name in ordered_names}
+        for name, built in prebuilt.items():
+            _require_primary_keys(name, [inst for _, rows in built for inst in rows])
 
     for name in ordered_names:
-        instances = built[name] if name in built else build(name)
+        built = prebuilt[name] if name in prebuilt else build(name)
+        instances = [inst for _, rows in built for inst in rows]
         if not instances:
             results[name] = []
             continue
 
         model_name = type(instances[0]).__name__
-        loaded: list[DeclarativeBase] = []
+        written: list[DeclarativeBase] = []
 
         async with transaction(session):
             for model_cls, group in _group_by_type(instances):
                 match strategy:
                     case LoadStrategy.INSERT:
                         await _batch_insert(session, model_cls, group)
-                        loaded.extend(group)
+                        written.extend(group)
                     case LoadStrategy.MERGE:
                         await _batch_merge(session, model_cls, group)
-                        loaded.extend(group)
+                        written.extend(group)
                     case LoadStrategy.SKIP_EXISTING:
                         inserted = await _batch_skip_existing(session, model_cls, group)
-                        loaded.extend(inserted)
+                        written.extend(inserted)
                     case _:  # pragma: no cover
                         pass
 
-            loaded = await _refresh_loaded(session, loaded)
+            loaded = await _refresh_loaded(session, written)
+
+            # The reload returns new objects in the order of *written*.
+            reloaded = {id(old): new for old, new in zip(written, loaded)}
+            kept_rows = [
+                [reloaded[id(row)] for row in rows if id(row) in reloaded]
+                for _, rows in built
+            ]
+            hooks = [
+                (variant.after_load, kept)
+                for (variant, _), kept in zip(built, kept_rows)
+                if run_hooks and variant.after_load and kept
+            ]
+            if hooks:
+                for hook, hook_rows in hooks:
+                    outcome = hook(session, hook_rows)
+                    if inspect.isawaitable(outcome):
+                        await outcome
+                await _refresh_expired(session, loaded)
 
         results[name] = loaded
         logger.info("Loaded fixture '%s': %d %s(s)", name, len(loaded), model_name)
@@ -395,6 +430,7 @@ async def load_fixtures(
     registry: FixtureRegistry,
     *names: str,
     strategy: LoadStrategy = LoadStrategy.MERGE,
+    run_hooks: bool = True,
 ) -> dict[str, list[DeclarativeBase]]:
     """Load specific fixtures by name with dependencies.
 
@@ -405,12 +441,15 @@ async def load_fixtures(
         registry: Fixture registry
         *names: Fixture names to load (dependencies auto-resolved)
         strategy: How to handle existing records
+        run_hooks: Call the fixtures' ``after_load`` hooks
 
     Returns:
         Dict mapping fixture names to loaded instances
     """
     ordered = registry.resolve_dependencies(*names)
-    return await _load_ordered(session, registry, ordered, strategy)
+    return await _load_ordered(
+        session, registry, ordered, strategy, run_hooks=run_hooks
+    )
 
 
 async def load_fixtures_by_context(
@@ -418,6 +457,7 @@ async def load_fixtures_by_context(
     registry: FixtureRegistry,
     *contexts: str | Enum,
     strategy: LoadStrategy = LoadStrategy.MERGE,
+    run_hooks: bool = True,
 ) -> dict[str, list[DeclarativeBase]]:
     """Load all fixtures for specific contexts.
 
@@ -427,6 +467,7 @@ async def load_fixtures_by_context(
         *contexts: Contexts to load (e.g., ``Context.TESTING``, or plain
             strings for custom contexts)
         strategy: How to handle existing records
+        run_hooks: Call the fixtures' ``after_load`` hooks
 
     Returns:
         Dict mapping fixture names to loaded instances
@@ -434,5 +475,10 @@ async def load_fixtures_by_context(
     context_strings = tuple(_normalize_contexts(contexts))
     ordered = registry.resolve_context_dependencies(*contexts)
     return await _load_ordered(
-        session, registry, ordered, strategy, contexts=context_strings
+        session,
+        registry,
+        ordered,
+        strategy,
+        contexts=context_strings,
+        run_hooks=run_hooks,
     )

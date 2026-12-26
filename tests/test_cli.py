@@ -68,6 +68,21 @@ def roles():
     return []
 """
 
+_HOOK_FIXTURES_MODULE = """
+from fastapi_toolsets.fixtures import FixtureRegistry
+
+registry = FixtureRegistry()
+
+
+def push_files(session, files):
+    raise AssertionError("a dry run must not call hooks")
+
+
+@registry.register(after_load=push_files)
+def files():
+    return [{}]
+"""
+
 _DB_MODULE = """
 from contextlib import asynccontextmanager
 
@@ -357,6 +372,20 @@ class TestFixturesCommands:
         lines = result.output.splitlines()
         assert [line.partition("  - ")[2] for line in lines if "  - " in line] == listed
         assert "[Dry run - no changes made]" in result.output
+
+    @pytest.mark.parametrize(("args", "listed"), [([], True), (["--no-hooks"], False)])
+    def test_load_dry_run_lists_hooks_without_running_them(self, project, args, listed):
+        _write(
+            project,
+            _FIXTURES_CONFIG,
+            app_fixtures=_HOOK_FIXTURES_MODULE,
+            app_db=_DB_MODULE,
+        )
+
+        result = runner.invoke(_cli(), ["fixtures", "load", "--dry-run", *args])
+
+        assert result.exit_code == 0
+        assert ("after_load: push_files" in result.output) is listed
 
     def test_load_runs_the_fixtures_inside_the_db_context(self, project):
         _write(

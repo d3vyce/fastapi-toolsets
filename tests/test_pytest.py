@@ -283,6 +283,23 @@ class TestLoadStrategies:
 
         assert sorted(r.name for r in result) == ["already_there", "new"]
 
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(("options", "calls"), [({}, 0), ({"run_hooks": True}, 1)])
+    async def test_after_load_hooks_are_opt_in(
+        self, db_session: AsyncSession, options: dict[str, Any], calls: int
+    ):
+        seen: list[Any] = []
+        registry = FixtureRegistry()
+        registry.register(name="roles", after_load=lambda _, rows: seen.append(rows))(
+            lambda: [Role(id=uuid.uuid4(), name="hooked")]
+        )
+        namespace: dict[str, Any] = {}
+        register_fixtures(registry, namespace, **options)
+
+        await namespace["fixture_roles"].__wrapped__(db_session=db_session)
+
+        assert len(seen) == calls
+
 
 class TestFixtureUtils:
     """Helpers from ``fixtures.utils`` the plugin relies on."""

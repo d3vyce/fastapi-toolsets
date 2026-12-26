@@ -69,6 +69,10 @@ async def load(
             "--dry-run", "-n", help="Show what would be loaded without loading."
         ),
     ] = False,
+    run_hooks: Annotated[
+        bool,
+        typer.Option("--hooks/--no-hooks", help="Run the after_load hooks."),
+    ] = True,
 ) -> None:
     """Load fixtures into the database."""
     from ...fixtures import load_fixtures_by_context
@@ -91,12 +95,20 @@ async def load(
             instances = [inst for v in variants for inst in v.func()]
             model_name = type(instances[0]).__name__ if instances else "?"
             logger.info("  - %s: %d %s(s)", name, len(instances), model_name)
+            if run_hooks:
+                for hook in (v.after_load for v in variants if v.after_load):
+                    hook_name = getattr(hook, "__name__", repr(hook))
+                    logger.info("    after_load: %s", hook_name)
         logger.info("[Dry run - no changes made]")
         return
 
     async with db_context() as session:
         result = await load_fixtures_by_context(
-            session, registry, *context_list, strategy=strategy
+            session,
+            registry,
+            *context_list,
+            strategy=strategy,
+            run_hooks=run_hooks,
         )
 
     total = sum(len(items) for items in result.values())
