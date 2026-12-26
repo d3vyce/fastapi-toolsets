@@ -146,6 +146,8 @@ When loading by context, only the `depends_on` of the variants actually loaded a
 
 `LoadStrategy.MERGE` matches rows by primary key, so every instance it loads must have its primary key set. A fixture with an instance lacking one raises `ValueError` before anything is written; set the keys or use `LoadStrategy.INSERT`.
 
+It applies a column's `onupdate`, such as the one of `UpdatedAtMixin`, to the rows it changes. Rows already up to date keep their value, and so does a column the fixture sets itself. An `onupdate` callable runs once per statement rather than once per row, and one that reads its execution context is not applied.
+
 ```python
 await load_fixtures_by_context(
     session, fixtures, Context.BASE, strategy=LoadStrategy.SKIP_EXISTING

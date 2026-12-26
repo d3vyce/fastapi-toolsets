@@ -4,9 +4,10 @@ import inspect
 from collections.abc import Iterator
 from enum import Enum
 from itertools import chain
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
-from sqlalchemy import Table, select
+from sqlalchemy import ColumnElement, Table, Text, case, literal, or_, select
+from sqlalchemy import cast as sa_cast
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +29,11 @@ from .registry import (
 )
 
 logger = get_logger()
+
+_T = TypeVar("_T")
+
+_MAX_PARAMS = 32767
+"""Most parameters asyncpg accepts in one statement."""
 
 
 def _instance_to_dict(instance: DeclarativeBase) -> dict[str, Any]:
@@ -134,6 +140,61 @@ def _grouped_table_dicts(
             yield cls, group_dicts, group_instances
 
 
+def _chunks(items: list[_T], size: int) -> Iterator[list[_T]]:
+    """Split *items* into lists of at most *size*."""
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
+def _rows_per_statement(table: Table) -> int:
+    """Rows of *table* one INSERT ... VALUES can hold."""
+    # Column defaults add parameters, so count every column. One row's worth is
+    # kept for the ``onupdate`` values of a MERGE.
+    return max(1, _MAX_PARAMS // len(table.columns) - 1)
+
+
+class _ContextNeeded(Exception):
+    """An ``onupdate`` callable read its execution context."""
+
+
+class _NoContext:
+    """Stands for the execution context, which an upsert does not have."""
+
+    def __getattr__(self, name: str) -> Any:
+        raise _ContextNeeded
+
+
+def _onupdate_values(
+    table: Table, excluded: Any, update_cols: list[str]
+) -> dict[str, ColumnElement[Any]]:
+    """``onupdate`` values for an upsert, applied only to rows it changes."""
+    # Compared as text: some types, such as json, have no equality operator.
+    changed = or_(
+        *(
+            sa_cast(table.c[key], Text).is_distinct_from(sa_cast(excluded[key], Text))
+            for key in update_cols
+        )
+    )
+    values: dict[str, ColumnElement[Any]] = {}
+    for col in table.columns:
+        if col.onupdate is None or col.primary_key or col.key in update_cols:
+            continue
+        default = cast(Any, col.onupdate)
+        if default.is_sequence:
+            new = default.next_value()
+        elif default.is_clause_element:
+            new = default.arg
+        elif default.is_callable:
+            try:
+                new = literal(default.arg(_NoContext()), col.type)
+            except _ContextNeeded:
+                continue
+        else:
+            new = literal(default.arg, col.type)
+        values[col.key] = case((changed, new), else_=col)
+    return values
+
+
 async def _batch_insert(
     session: AsyncSession,
     model_cls: type[DeclarativeBase],
@@ -173,16 +234,20 @@ async def _batch_merge(
         inserted_keys = set(group_dicts[0])
         update_cols = [col for col in non_pk_cols if col in inserted_keys]
 
-        stmt = pg_insert(table).values(group_dicts)
-        if update_cols:
-            stmt = stmt.on_conflict_do_update(
-                index_elements=pk_names,
-                set_={col: stmt.excluded[col] for col in update_cols},
-            )
-        else:
-            stmt = stmt.on_conflict_do_nothing(index_elements=pk_names)
+        for chunk in _chunks(group_dicts, _rows_per_statement(table)):
+            stmt = pg_insert(table).values(chunk)
+            if update_cols:
+                stmt = stmt.on_conflict_do_update(
+                    index_elements=pk_names,
+                    set_={
+                        **{col: stmt.excluded[col] for col in update_cols},
+                        **_onupdate_values(table, stmt.excluded, update_cols),
+                    },
+                )
+            else:
+                stmt = stmt.on_conflict_do_nothing(index_elements=pk_names)
 
-        await session.execute(stmt)
+            await session.execute(stmt)
 
 
 async def _batch_skip_existing(
@@ -230,15 +295,17 @@ async def _batch_skip_existing(
         with_pk = [i for i, _ in with_pk_pairs]
         with_pk_dicts = [_instance_to_dict_for_cls(i, model_cls) for i in with_pk]
         for group_dicts, group_insts in _group_by_column_set(with_pk_dicts, with_pk):
-            stmt = (
-                pg_insert(table)
-                .values(group_dicts)
-                .on_conflict_do_nothing(index_elements=pk_names)
-            )
-            result = await session.execute(stmt.returning(*mapper.primary_key))
-            inserted_pks = {
-                row[0] if len(pk_names) == 1 else tuple(row) for row in result
-            }
+            inserted_pks: set[Any] = set()
+            for chunk in _chunks(group_dicts, _rows_per_statement(table)):
+                stmt = (
+                    pg_insert(table)
+                    .values(chunk)
+                    .on_conflict_do_nothing(index_elements=pk_names)
+                )
+                result = await session.execute(stmt.returning(*mapper.primary_key))
+                inserted_pks.update(
+                    row[0] if len(pk_names) == 1 else tuple(row) for row in result
+                )
             loaded.extend(
                 inst
                 for inst, pk in zip(
@@ -275,13 +342,17 @@ async def _reload_with_relationships(
         pk_attr = getattr(model, pk_key)
         # The identity stays readable on an expired row.
         pks = [(sa_inspect(i).identity or (getattr(i, pk_key),))[0] for i in instances]
-        result = await session.execute(
-            select(model)
-            .where(pk_attr.in_(pks))
-            .options(*load_options)
-            .execution_options(populate_existing=True)
-        )
-        by_pk = {getattr(row, pk_key): row for row in result.unique().scalars()}
+        by_pk: dict[Any, DeclarativeBase] = {}
+        for chunk in _chunks(pks, _MAX_PARAMS):
+            result = await session.execute(
+                select(model)
+                .where(pk_attr.in_(chunk))
+                .options(*load_options)
+                .execution_options(populate_existing=True)
+            )
+            by_pk.update(
+                (getattr(row, pk_key), row) for row in result.unique().scalars()
+            )
         return [by_pk[pk] for pk in pks]
 
     # Composite PK: fall back to per-instance reload

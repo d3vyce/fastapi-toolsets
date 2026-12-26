@@ -7,14 +7,17 @@ from typing import Any, cast
 
 import pytest
 from sqlalchemy import (
+    JSON,
     Column,
     ForeignKey,
     Integer,
     String,
     Table,
+    func,
     select,
     text,
 )
+from sqlalchemy import Sequence as DBSequence
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import (
@@ -116,11 +119,18 @@ class _KeyedPair(_LocalBase):
 
 
 class _Stamped(_LocalBase, UpdatedAtMixin):
-    """A column with a SQL-expression ``onupdate``."""
+    """Columns with an ``onupdate``, next to a type without an equality operator."""
 
     __tablename__ = "_test_stamped"
     id: Mapped[int] = mapped_column(primary_key=True)
     label: Mapped[str | None] = mapped_column("name")
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    revision: Mapped[int] = mapped_column(default=1, onupdate=lambda: 2)
+    origin: Mapped[str] = mapped_column(default="insert", onupdate="update")
+    ticket: Mapped[int] = mapped_column(onupdate=DBSequence("_test_tickets"))
+    summary: Mapped[str | None] = mapped_column(
+        onupdate=lambda context: context.get_current_parameters()["name"]
+    )
 
 
 @pytest.fixture
@@ -934,6 +944,89 @@ class TestGeneratedKeys:
         result = await load_fixtures(local_session, registry, "pets", strategy=strategy)
 
         assert cast(_Pet, result["pets"][0]).owner_id == owner.id is not None
+
+
+class TestLargeFixtures:
+    """Fixtures needing more parameters than one PostgreSQL statement accepts."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_every_row_is_written_and_returned(self, local_session, strategy):
+        count = 33_000
+        rows = [_Keyed(ident=i, label=str(i)) for i in range(count)]
+
+        result = await _load(local_session, "keyed", rows, strategy)
+
+        assert [cast(_Keyed, r).ident for r in result] == list(range(count))
+        total = await local_session.scalar(select(func.count()).select_from(_Keyed))
+        assert total == count
+
+    @pytest.mark.anyio
+    async def test_merge_updates_rows_of_every_statement(self, local_session):
+        count = 17_000
+        for label in ("old", "new"):
+            rows = [_Keyed(ident=i, label=label) for i in range(count)]
+            await _load(local_session, "keyed", rows)
+
+        labels = await local_session.scalars(select(_Keyed.label).distinct())
+        assert labels.all() == ["new"]
+
+
+class TestMergeOnUpdate:
+    """MERGE applies ``onupdate`` to the rows it changes, as an ORM update does."""
+
+    @staticmethod
+    async def _merge(session: AsyncSession, **columns: Any) -> _Stamped:
+        [row] = await _load(session, "stamped", [_Stamped(id=1, **columns)])
+        return cast(_Stamped, row)
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            {"label": "b", "data": {"k": 1}},
+            {"label": "a", "data": {"k": 2}},
+            {"label": None, "data": {"k": 1}},
+        ],
+        ids=["value", "json", "null"],
+    )
+    async def test_changed_row(self, local_session, changed):
+        first = await self._merge(local_session, label="a", data={"k": 1})
+        updated_at, ticket = first.updated_at, first.ticket
+
+        row = await self._merge(local_session, **changed)
+
+        assert (row.label, row.data) == (changed["label"], changed["data"])
+        assert (row.revision, row.origin) == (2, "update")
+        assert row.updated_at > updated_at
+        assert row.ticket > ticket
+
+    @pytest.mark.anyio
+    async def test_callable_needing_a_context_is_left_out(self, local_session):
+        await self._merge(local_session, label="a", summary="kept")
+
+        row = await self._merge(local_session, label="b")
+
+        assert (row.label, row.summary) == ("b", "kept")
+
+    @pytest.mark.anyio
+    async def test_unchanged_row_keeps_its_values(self, local_session):
+        columns: dict[str, Any] = {"label": "a", "data": {"k": 1}}
+        first = await self._merge(local_session, **columns)
+        updated_at, ticket = first.updated_at, first.ticket
+
+        row = await self._merge(local_session, **columns)
+
+        assert (row.revision, row.origin) == (1, "insert")
+        assert (row.updated_at, row.ticket) == (updated_at, ticket)
+
+    @pytest.mark.anyio
+    async def test_value_set_by_the_fixture_wins(self, local_session):
+        await self._merge(local_session, label="a")
+
+        row = await self._merge(local_session, label="b", revision=7)
+
+        assert (row.revision, row.origin) == (7, "update")
 
 
 class TestLookupDuringLoad:
