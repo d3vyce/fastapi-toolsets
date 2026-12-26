@@ -283,6 +283,56 @@ class TestLoadStrategies:
 
         assert sorted(r.name for r in result) == ["already_there", "new"]
 
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(("options", "calls"), [({}, 0), ({"run_hooks": True}, 1)])
+    async def test_after_load_hooks_are_opt_in(
+        self, db_session: AsyncSession, options: dict[str, Any], calls: int
+    ):
+        seen: list[Any] = []
+        registry = FixtureRegistry()
+        registry.register(name="roles", after_load=lambda _, rows: seen.append(rows))(
+            lambda: [Role(id=uuid.uuid4(), name="hooked")]
+        )
+        namespace: dict[str, Any] = {}
+        register_fixtures(registry, namespace, **options)
+
+        await namespace["fixture_roles"].__wrapped__(db_session=db_session)
+
+        assert len(seen) == calls
+
+    @pytest.mark.anyio
+    async def test_skip_existing_builds_the_rows_once(self, db_session: AsyncSession):
+        """The function returns another key on each call."""
+        load = await _generated_fixture(
+            lambda: [Role(id=uuid.uuid4(), name="drawn")], LoadStrategy.SKIP_EXISTING
+        )
+
+        assert [r.name for r in await load(db_session=db_session)] == ["drawn"]
+
+    @pytest.mark.anyio
+    async def test_dependent_reads_a_generated_key(self, db_session: AsyncSession):
+        """Each name is loaded on its own, sharing the rows through the session."""
+        registry = FixtureRegistry()
+        registry.register(name="roles")(lambda: [Role(name="generated")])
+        registry.register(name="users", depends_on=["roles"])(
+            lambda: [
+                User(
+                    username="u",
+                    email="u@test.com",
+                    role_id=registry.field("roles", "name", "generated"),
+                )
+            ]
+        )
+        namespace: dict[str, Any] = {}
+        register_fixtures(registry, namespace, strategy=LoadStrategy.INSERT)
+
+        [role] = await namespace["fixture_roles"].__wrapped__(db_session=db_session)
+        [user] = await namespace["fixture_users"].__wrapped__(
+            db_session=db_session, fixture_roles=[role]
+        )
+
+        assert user.role_id == role.id
+
 
 class TestFixtureUtils:
     """Helpers from ``fixtures.utils`` the plugin relies on."""

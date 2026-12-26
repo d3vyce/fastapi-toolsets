@@ -71,7 +71,7 @@ manager fixtures --help
 ### `fixtures load`
 
 ```bash
-manager fixtures load [CONTEXTS]... [--strategy merge|insert|skip_existing] [--dry-run]
+manager fixtures load [CONTEXTS]... [--strategy merge|insert|skip_existing] [--dry-run] [--no-hooks]
 ```
 
 `CONTEXTS` defaults to `Context.BASE` when omitted, and can also be set via the `FIXTURES_CONTEXT` environment variable, handy for CI/deploy scripts that shouldn't need an explicit argument per environment:
@@ -81,6 +81,8 @@ FIXTURES_CONTEXT=testing manager fixtures load
 ```
 
 An explicit CLI argument always takes precedence over the environment variable.
+
+[`after_load` hooks](fixtures.md#running-an-action-after-a-load) run by default; pass `--no-hooks` to skip them. `--dry-run` lists them without running them.
 
 ## Custom CLI
 

@@ -1,23 +1,39 @@
 """Fixture loading utilities for database seeding."""
 
+import inspect
 from collections.abc import Iterator
 from enum import Enum
-from typing import Any, cast
+from itertools import chain
+from typing import Any, TypeVar, cast
 
-from sqlalchemy import Table, select
+from sqlalchemy import ColumnElement, Table, Text, case, literal, or_, select
+from sqlalchemy import cast as sa_cast
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, selectinload
 from sqlalchemy.orm.exc import UnmappedColumnError
-from sqlalchemy.orm.interfaces import ExecutableOption, ORMOption
+from sqlalchemy.orm.interfaces import MANYTOONE, ExecutableOption, ORMOption
 
+from .._orm import is_expired
 from ..db import transaction
 from ..logger import get_logger
 from .enum import LoadStrategy
-from .registry import FixtureRegistry, _normalize_contexts
+from .registry import (
+    Fixture,
+    FixtureRegistry,
+    LookupRows,
+    _lookups_in,
+    _normalize_contexts,
+    _Snapshot,
+)
 
 logger = get_logger()
+
+_T = TypeVar("_T")
+
+_MAX_PARAMS = 32767
+"""Most parameters asyncpg accepts in one statement."""
 
 
 def _instance_to_dict(instance: DeclarativeBase) -> dict[str, Any]:
@@ -124,6 +140,61 @@ def _grouped_table_dicts(
             yield cls, group_dicts, group_instances
 
 
+def _chunks(items: list[_T], size: int) -> Iterator[list[_T]]:
+    """Split *items* into lists of at most *size*."""
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
+def _rows_per_statement(table: Table) -> int:
+    """Rows of *table* one INSERT ... VALUES can hold."""
+    # Column defaults add parameters, so count every column. One row's worth is
+    # kept for the ``onupdate`` values of a MERGE.
+    return max(1, _MAX_PARAMS // len(table.columns) - 1)
+
+
+class _ContextNeeded(Exception):
+    """An ``onupdate`` callable read its execution context."""
+
+
+class _NoContext:
+    """Stands for the execution context, which an upsert does not have."""
+
+    def __getattr__(self, name: str) -> Any:
+        raise _ContextNeeded
+
+
+def _onupdate_values(
+    table: Table, excluded: Any, update_cols: list[str]
+) -> dict[str, ColumnElement[Any]]:
+    """``onupdate`` values for an upsert, applied only to rows it changes."""
+    # Compared as text: some types, such as json, have no equality operator.
+    changed = or_(
+        *(
+            sa_cast(table.c[key], Text).is_distinct_from(sa_cast(excluded[key], Text))
+            for key in update_cols
+        )
+    )
+    values: dict[str, ColumnElement[Any]] = {}
+    for col in table.columns:
+        if col.onupdate is None or col.primary_key or col.key in update_cols:
+            continue
+        default = cast(Any, col.onupdate)
+        if default.is_sequence:
+            new = default.next_value()
+        elif default.is_clause_element:
+            new = default.arg
+        elif default.is_callable:
+            try:
+                new = literal(default.arg(_NoContext()), col.type)
+            except _ContextNeeded:
+                continue
+        else:
+            new = literal(default.arg, col.type)
+        values[col.key] = case((changed, new), else_=col)
+    return values
+
+
 async def _batch_insert(
     session: AsyncSession,
     model_cls: type[DeclarativeBase],
@@ -160,20 +231,23 @@ async def _batch_merge(
         own_col_keys = {col.key for col in table.columns}
         non_pk_cols = [k for k in own_col_keys if k not in pk_names_set]
 
-        stmt = pg_insert(table).values(group_dicts)
-
         inserted_keys = set(group_dicts[0])
         update_cols = [col for col in non_pk_cols if col in inserted_keys]
 
-        if update_cols:
-            stmt = stmt.on_conflict_do_update(
-                index_elements=pk_names,
-                set_={col: stmt.excluded[col] for col in update_cols},
-            )
-        else:
-            stmt = stmt.on_conflict_do_nothing(index_elements=pk_names)
+        for chunk in _chunks(group_dicts, _rows_per_statement(table)):
+            stmt = pg_insert(table).values(chunk)
+            if update_cols:
+                stmt = stmt.on_conflict_do_update(
+                    index_elements=pk_names,
+                    set_={
+                        **{col: stmt.excluded[col] for col in update_cols},
+                        **_onupdate_values(table, stmt.excluded, update_cols),
+                    },
+                )
+            else:
+                stmt = stmt.on_conflict_do_nothing(index_elements=pk_names)
 
-        await session.execute(stmt)
+            await session.execute(stmt)
 
 
 async def _batch_skip_existing(
@@ -193,6 +267,7 @@ async def _batch_skip_existing(
         return loaded
 
     mapper = model_cls.__mapper__
+    table = cast(Table, model_cls.__table__)
     pk_names = [col.name for col in mapper.primary_key]
 
     no_pk: list[DeclarativeBase] = []
@@ -208,7 +283,7 @@ async def _batch_skip_existing(
     if no_pk:
         no_pk_dicts = [_instance_to_dict_for_cls(i, model_cls) for i in no_pk]
         for group_dicts, group_instances in _group_by_column_set(no_pk_dicts, no_pk):
-            stmt = pg_insert(cast(Table, model_cls.__table__)).returning(
+            stmt = pg_insert(table).returning(
                 *mapper.primary_key, sort_by_parameter_order=True
             )
             result = await session.execute(stmt, group_dicts)
@@ -220,15 +295,17 @@ async def _batch_skip_existing(
         with_pk = [i for i, _ in with_pk_pairs]
         with_pk_dicts = [_instance_to_dict_for_cls(i, model_cls) for i in with_pk]
         for group_dicts, group_insts in _group_by_column_set(with_pk_dicts, with_pk):
-            stmt = (
-                pg_insert(cast(Table, model_cls.__table__))
-                .values(group_dicts)
-                .on_conflict_do_nothing(index_elements=pk_names)
-            )
-            result = await session.execute(stmt.returning(*mapper.primary_key))
-            inserted_pks = {
-                row[0] if len(pk_names) == 1 else tuple(row) for row in result
-            }
+            inserted_pks: set[Any] = set()
+            for chunk in _chunks(group_dicts, _rows_per_statement(table)):
+                stmt = (
+                    pg_insert(table)
+                    .values(chunk)
+                    .on_conflict_do_nothing(index_elements=pk_names)
+                )
+                result = await session.execute(stmt.returning(*mapper.primary_key))
+                inserted_pks.update(
+                    row[0] if len(pk_names) == 1 else tuple(row) for row in result
+                )
             loaded.extend(
                 inst
                 for inst, pk in zip(
@@ -263,20 +340,25 @@ async def _reload_with_relationships(
     if len(pk_cols) == 1:
         pk_key = cast(str, _attr_key(model, pk_cols[0]))
         pk_attr = getattr(model, pk_key)
-        pks = [getattr(inst, pk_key) for inst in instances]
-        result = await session.execute(
-            select(model)
-            .where(pk_attr.in_(pks))
-            .options(*load_options)
-            .execution_options(populate_existing=True)
-        )
-        by_pk = {getattr(row, pk_key): row for row in result.unique().scalars()}
+        # The identity stays readable on an expired row.
+        pks = [(sa_inspect(i).identity or (getattr(i, pk_key),))[0] for i in instances]
+        by_pk: dict[Any, DeclarativeBase] = {}
+        for chunk in _chunks(pks, _MAX_PARAMS):
+            result = await session.execute(
+                select(model)
+                .where(pk_attr.in_(chunk))
+                .options(*load_options)
+                .execution_options(populate_existing=True)
+            )
+            by_pk.update(
+                (getattr(row, pk_key), row) for row in result.unique().scalars()
+            )
         return [by_pk[pk] for pk in pks]
 
     # Composite PK: fall back to per-instance reload
     reloaded: list[DeclarativeBase] = []
     for instance in instances:
-        pk = _get_primary_key(instance)
+        pk = sa_inspect(instance).identity or _get_primary_key(instance)
         refreshed = await session.get(
             model,
             pk,
@@ -305,57 +387,106 @@ async def _refresh_loaded(
     return cast(list[DeclarativeBase], refreshed)
 
 
+async def _refresh_expired(
+    session: AsyncSession, instances: list[DeclarativeBase]
+) -> None:
+    """Flush the changes of the hooks and re-read the rows they expired."""
+    await session.flush()
+    await _refresh_loaded(
+        session,
+        [i for i in instances if sa_inspect(i).persistent and is_expired(i)],
+    )
+
+
 async def _load_ordered(
     session: AsyncSession,
     registry: FixtureRegistry,
     ordered_names: list[str],
     strategy: LoadStrategy,
     contexts: tuple[str, ...] | None = None,
+    *,
+    run_hooks: bool = True,
+    lookup_rows: LookupRows | None = None,
 ) -> dict[str, list[DeclarativeBase]]:
     """Load fixtures in order using batch Core INSERT statements."""
     results: dict[str, list[DeclarativeBase]] = {}
+    lookups: LookupRows = {} if lookup_rows is None else lookup_rows
 
-    def build(name: str) -> list[DeclarativeBase]:
+    def build(name: str) -> list[tuple[Fixture, list[DeclarativeBase]]]:
         variants = (
             registry.get_load_variants(name, *contexts)
             if contexts is not None
             else registry.get_variants(name)
         )
-        return [inst for v in variants for inst in v.func()]
+        with _lookups_in(lookups):
+            built = [(v, list(v.func())) for v in variants]
+        for variant, rows in built:
+            if strategy is LoadStrategy.MERGE:
+                _require_primary_keys(name, rows)
+            _require_foreign_keys(name, rows, strategy)
+            lookups[id(variant)] = (variant, [_Snapshot(row) for row in rows])
+        return built
 
     # MERGE checks every fixture before any write. The other strategies build
     # each fixture after its dependencies, which may read their generated keys.
-    built: dict[str, list[DeclarativeBase]] = {}
+    prebuilt: dict[str, list[tuple[Fixture, list[DeclarativeBase]]]] = {}
     if strategy is LoadStrategy.MERGE:
-        built = {name: build(name) for name in ordered_names}
-        for name, instances in built.items():
-            _require_primary_keys(name, instances)
+        prebuilt = {name: build(name) for name in ordered_names}
 
     for name in ordered_names:
-        instances = built[name] if name in built else build(name)
+        built = prebuilt[name] if name in prebuilt else build(name)
+        instances = [inst for _, rows in built for inst in rows]
         if not instances:
             results[name] = []
             continue
 
         model_name = type(instances[0]).__name__
-        loaded: list[DeclarativeBase] = []
+        written: list[DeclarativeBase] = []
 
         async with transaction(session):
             for model_cls, group in _group_by_type(instances):
                 match strategy:
                     case LoadStrategy.INSERT:
                         await _batch_insert(session, model_cls, group)
-                        loaded.extend(group)
+                        written.extend(group)
                     case LoadStrategy.MERGE:
                         await _batch_merge(session, model_cls, group)
-                        loaded.extend(group)
+                        written.extend(group)
                     case LoadStrategy.SKIP_EXISTING:
                         inserted = await _batch_skip_existing(session, model_cls, group)
-                        loaded.extend(inserted)
+                        written.extend(inserted)
                     case _:  # pragma: no cover
                         pass
 
-            loaded = await _refresh_loaded(session, loaded)
+            loaded = await _refresh_loaded(session, written)
+
+            # The reload returns new objects in the order of *written*.
+            reloaded = {id(old): new for old, new in zip(written, loaded)}
+            pairs = [
+                [
+                    (snapshot, reloaded[id(row)])
+                    for snapshot, row in zip(lookups[id(variant)][1], rows)
+                    if id(row) in reloaded
+                ]
+                for variant, rows in built
+            ]
+            for snapshot, row in chain.from_iterable(pairs):
+                snapshot.update_columns(row)
+
+            hooks = [
+                (variant.after_load, [row for _, row in kept])
+                for (variant, _), kept in zip(built, pairs)
+                if run_hooks and variant.after_load and kept
+            ]
+            if hooks:
+                with _lookups_in(lookups):
+                    for hook, hook_rows in hooks:
+                        outcome = hook(session, hook_rows)
+                        if inspect.isawaitable(outcome):
+                            await outcome
+                await _refresh_expired(session, loaded)
+                for snapshot, row in chain.from_iterable(pairs):
+                    snapshot.update_columns(row)
 
         results[name] = loaded
         logger.info("Loaded fixture '%s': %d %s(s)", name, len(loaded), model_name)
@@ -372,6 +503,40 @@ def _require_primary_keys(name: str, instances: list[DeclarativeBase]) -> None:
                 "primary key set. LoadStrategy.MERGE needs a primary key on every "
                 "instance: set the keys or use LoadStrategy.INSERT."
             )
+
+
+def _require_foreign_keys(
+    name: str, instances: list[DeclarativeBase], strategy: LoadStrategy
+) -> None:
+    """Raise ``ValueError`` if a relationship is set without its foreign key."""
+    for instance in instances:
+        state = sa_inspect(instance)
+        # Rows of an earlier load carry the relationships that were reloaded.
+        if not state.transient:
+            continue
+        # This path goes through the unit of work, which fills the foreign keys.
+        if (
+            strategy is LoadStrategy.SKIP_EXISTING
+            and len(_get_table_chain(type(instance))) > 1
+        ):
+            continue
+        for rel in state.mapper.relationships:
+            if rel.viewonly or rel.secondary is not None:
+                continue
+            for related in state.attrs[rel.key].history.added:
+                if related is None:
+                    continue
+                holder = instance if rel.direction is MANYTOONE else related
+                for _, column in rel.synchronize_pairs:
+                    key = _attr_key(type(holder), column)
+                    if key is None or getattr(holder, key) is not None:
+                        continue
+                    raise ValueError(
+                        f"Fixture '{name}': {type(instance).__name__}.{rel.key} is "
+                        f"set but {type(holder).__name__}.{key} is not. Fixtures "
+                        "only write columns: set the foreign key, and return the "
+                        "related rows from a fixture."
+                    )
 
 
 def _get_primary_key(instance: DeclarativeBase) -> Any | None:
@@ -395,6 +560,7 @@ async def load_fixtures(
     registry: FixtureRegistry,
     *names: str,
     strategy: LoadStrategy = LoadStrategy.MERGE,
+    run_hooks: bool = True,
 ) -> dict[str, list[DeclarativeBase]]:
     """Load specific fixtures by name with dependencies.
 
@@ -405,12 +571,15 @@ async def load_fixtures(
         registry: Fixture registry
         *names: Fixture names to load (dependencies auto-resolved)
         strategy: How to handle existing records
+        run_hooks: Call the fixtures' ``after_load`` hooks
 
     Returns:
         Dict mapping fixture names to loaded instances
     """
     ordered = registry.resolve_dependencies(*names)
-    return await _load_ordered(session, registry, ordered, strategy)
+    return await _load_ordered(
+        session, registry, ordered, strategy, run_hooks=run_hooks
+    )
 
 
 async def load_fixtures_by_context(
@@ -418,6 +587,7 @@ async def load_fixtures_by_context(
     registry: FixtureRegistry,
     *contexts: str | Enum,
     strategy: LoadStrategy = LoadStrategy.MERGE,
+    run_hooks: bool = True,
 ) -> dict[str, list[DeclarativeBase]]:
     """Load all fixtures for specific contexts.
 
@@ -427,6 +597,7 @@ async def load_fixtures_by_context(
         *contexts: Contexts to load (e.g., ``Context.TESTING``, or plain
             strings for custom contexts)
         strategy: How to handle existing records
+        run_hooks: Call the fixtures' ``after_load`` hooks
 
     Returns:
         Dict mapping fixture names to loaded instances
@@ -434,5 +605,10 @@ async def load_fixtures_by_context(
     context_strings = tuple(_normalize_contexts(contexts))
     ordered = registry.resolve_context_dependencies(*contexts)
     return await _load_ordered(
-        session, registry, ordered, strategy, contexts=context_strings
+        session,
+        registry,
+        ordered,
+        strategy,
+        contexts=context_strings,
+        run_hooks=run_hooks,
     )

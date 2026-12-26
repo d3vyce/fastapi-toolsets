@@ -1,12 +1,23 @@
 """Tests for the fixture system: registry, dependency resolution and loading."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from enum import Enum
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import Column, ForeignKey, Integer, String, Table, select, text
+from sqlalchemy import (
+    JSON,
+    Column,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    func,
+    select,
+    text,
+)
+from sqlalchemy import Sequence as DBSequence
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import (
@@ -33,6 +44,7 @@ from fastapi_toolsets.fixtures.utils import (
     _instance_to_dict,
     _instance_to_dict_for_cls,
 )
+from fastapi_toolsets.models import UpdatedAtMixin
 from fastapi_toolsets.pytest import create_db_session
 
 from .conftest import (
@@ -79,6 +91,19 @@ class _Pet(_LocalBase):
     owner: Mapped[_Owner] = relationship(viewonly=True)
 
 
+class _Note(_LocalBase):
+    """A column the reload leaves out, and an attribute that is not a column."""
+
+    __tablename__ = "_test_notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    body: Mapped[str] = mapped_column(deferred=True)
+
+    @property
+    def slug(self) -> str:
+        return self.title.lower()
+
+
 class _Keyed(_LocalBase):
     """A primary key whose attribute name differs from its column name."""
 
@@ -91,6 +116,21 @@ class _KeyedPair(_LocalBase):
     __tablename__ = "_test_keyed_pairs"
     left: Mapped[int] = mapped_column("l", primary_key=True)
     right: Mapped[int] = mapped_column("r", primary_key=True)
+
+
+class _Stamped(_LocalBase, UpdatedAtMixin):
+    """Columns with an ``onupdate``, next to a type without an equality operator."""
+
+    __tablename__ = "_test_stamped"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    label: Mapped[str | None] = mapped_column("name")
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    revision: Mapped[int] = mapped_column(default=1, onupdate=lambda: 2)
+    origin: Mapped[str] = mapped_column(default="insert", onupdate="update")
+    ticket: Mapped[int] = mapped_column(onupdate=DBSequence("_test_tickets"))
+    summary: Mapped[str | None] = mapped_column(
+        onupdate=lambda context: context.get_current_parameters()["name"]
+    )
 
 
 @pytest.fixture
@@ -904,6 +944,466 @@ class TestGeneratedKeys:
         result = await load_fixtures(local_session, registry, "pets", strategy=strategy)
 
         assert cast(_Pet, result["pets"][0]).owner_id == owner.id is not None
+
+
+class TestLargeFixtures:
+    """Fixtures needing more parameters than one PostgreSQL statement accepts."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_every_row_is_written_and_returned(self, local_session, strategy):
+        count = 33_000
+        rows = [_Keyed(ident=i, label=str(i)) for i in range(count)]
+
+        result = await _load(local_session, "keyed", rows, strategy)
+
+        assert [cast(_Keyed, r).ident for r in result] == list(range(count))
+        total = await local_session.scalar(select(func.count()).select_from(_Keyed))
+        assert total == count
+
+    @pytest.mark.anyio
+    async def test_merge_updates_rows_of_every_statement(self, local_session):
+        count = 17_000
+        for label in ("old", "new"):
+            rows = [_Keyed(ident=i, label=label) for i in range(count)]
+            await _load(local_session, "keyed", rows)
+
+        labels = await local_session.scalars(select(_Keyed.label).distinct())
+        assert labels.all() == ["new"]
+
+
+class TestMergeOnUpdate:
+    """MERGE applies ``onupdate`` to the rows it changes, as an ORM update does."""
+
+    @staticmethod
+    async def _merge(session: AsyncSession, **columns: Any) -> _Stamped:
+        [row] = await _load(session, "stamped", [_Stamped(id=1, **columns)])
+        return cast(_Stamped, row)
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            {"label": "b", "data": {"k": 1}},
+            {"label": "a", "data": {"k": 2}},
+            {"label": None, "data": {"k": 1}},
+        ],
+        ids=["value", "json", "null"],
+    )
+    async def test_changed_row(self, local_session, changed):
+        first = await self._merge(local_session, label="a", data={"k": 1})
+        updated_at, ticket = first.updated_at, first.ticket
+
+        row = await self._merge(local_session, **changed)
+
+        assert (row.label, row.data) == (changed["label"], changed["data"])
+        assert (row.revision, row.origin) == (2, "update")
+        assert row.updated_at > updated_at
+        assert row.ticket > ticket
+
+    @pytest.mark.anyio
+    async def test_callable_needing_a_context_is_left_out(self, local_session):
+        await self._merge(local_session, label="a", summary="kept")
+
+        row = await self._merge(local_session, label="b")
+
+        assert (row.label, row.summary) == ("b", "kept")
+
+    @pytest.mark.anyio
+    async def test_unchanged_row_keeps_its_values(self, local_session):
+        columns: dict[str, Any] = {"label": "a", "data": {"k": 1}}
+        first = await self._merge(local_session, **columns)
+        updated_at, ticket = first.updated_at, first.ticket
+
+        row = await self._merge(local_session, **columns)
+
+        assert (row.revision, row.origin) == (1, "insert")
+        assert (row.updated_at, row.ticket) == (updated_at, ticket)
+
+    @pytest.mark.anyio
+    async def test_value_set_by_the_fixture_wins(self, local_session):
+        await self._merge(local_session, label="a")
+
+        row = await self._merge(local_session, label="b", revision=7)
+
+        assert (row.revision, row.origin) == (7, "update")
+
+
+class TestLookupDuringLoad:
+    """obj() and field() see the rows of the fixtures already loaded."""
+
+    @staticmethod
+    def _registry(role: Callable[[], Role]) -> FixtureRegistry:
+        registry = FixtureRegistry()
+        registry.register(lambda: [role()], name="roles")
+        registry.register(
+            lambda: [_user("alice", role_id=registry.field("roles", "name", "admin"))],
+            name="users",
+            depends_on=["roles"],
+        )
+        return registry
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "strategy", [LoadStrategy.INSERT, LoadStrategy.SKIP_EXISTING]
+    )
+    async def test_field_reads_a_generated_key(self, db_session, strategy):
+        registry = self._registry(lambda: Role(name="admin"))
+
+        result = await load_fixtures(db_session, registry, "users", strategy=strategy)
+
+        [role], [user] = result["roles"], result["users"]
+        assert cast(User, user).role_id == cast(Role, role).id is not None
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_field_reads_a_key_the_fixture_draws(self, db_session, strategy):
+        """The function returns another key on each call."""
+        registry = self._registry(lambda: _role("admin"))
+
+        result = await load_fixtures(db_session, registry, "users", strategy=strategy)
+
+        [role], [user] = result["roles"], result["users"]
+        assert cast(User, user).role_id == cast(Role, role).id
+
+    @pytest.mark.anyio
+    async def test_field_finds_a_row_skip_existing_skipped(self, db_session):
+        registry = self._registry(lambda: Role(id=_ADMIN_ID, name="admin"))
+        await _load(db_session, "roles", [Role(id=_ADMIN_ID, name="admin")])
+
+        result = await load_fixtures(
+            db_session, registry, "users", strategy=LoadStrategy.SKIP_EXISTING
+        )
+
+        assert result["roles"] == []
+        assert cast(User, result["users"][0]).role_id == _ADMIN_ID
+
+    @pytest.mark.anyio
+    async def test_lookup_through_an_included_registry(self, db_session):
+        registry = FixtureRegistry()
+        registry.include_registry(self._registry(lambda: Role(name="admin")))
+
+        result = await load_fixtures(
+            db_session, registry, "users", strategy=LoadStrategy.INSERT
+        )
+
+        [role], [user] = result["roles"], result["users"]
+        assert cast(User, user).role_id == cast(Role, role).id is not None
+
+    @pytest.mark.anyio
+    async def test_after_load_hook_reads_the_loaded_rows(self, db_session):
+        seen: list[Any] = []
+        registry = FixtureRegistry()
+        registry.register(
+            lambda: [Role(name="admin")],
+            name="roles",
+            after_load=lambda *_: seen.append(registry.field("roles", "name", "admin")),
+        )
+
+        result = await load_fixtures(
+            db_session, registry, "roles", strategy=LoadStrategy.INSERT
+        )
+
+        assert seen == [cast(Role, result["roles"][0]).id]
+
+    @pytest.mark.anyio
+    async def test_lookup_after_a_load_calls_the_function(self, db_session):
+        registry = self._registry(lambda: Role(name="admin"))
+
+        await load_fixtures(db_session, registry, "users", strategy=LoadStrategy.INSERT)
+
+        assert registry.field("roles", "name", "admin") is None
+
+    @pytest.mark.anyio
+    async def test_lookup_by_property_reads_a_deferred_column(self, local_session):
+        registry = FixtureRegistry()
+        _register(registry, "notes", [_Note(id=1, title="Hello", body="text")])
+        registry.register(
+            lambda: [
+                _Keyed(
+                    ident=1,
+                    label=registry.field("notes", "slug", "hello", field="body"),
+                )
+            ],
+            name="keyed",
+            depends_on=["notes"],
+        )
+
+        result = await load_fixtures(
+            local_session, registry, "keyed", strategy=LoadStrategy.INSERT
+        )
+
+        assert cast(_Keyed, result["keyed"][0]).label == "text"
+
+    @pytest.mark.anyio
+    async def test_generated_key_of_a_joined_table_row(self, db_session_any):
+        """SKIP_EXISTING adds these rows to the session, so a commit may expire them."""
+        registry = FixtureRegistry()
+        registry.register(
+            lambda: [_challenge(uuid.uuid4(), "c", "easy")], name="challenges"
+        )
+        registry.register(
+            lambda: [_role(str(registry.field("challenges", "title", "c")))],
+            name="roles",
+            depends_on=["challenges"],
+        )
+
+        await load_fixtures(
+            db_session_any, registry, "roles", strategy=LoadStrategy.SKIP_EXISTING
+        )
+
+        [role] = await _rows(db_session_any, Role, "name")
+        [challenge] = await _rows(db_session_any, ChallengeStandard, "id")
+        assert role == str(challenge)
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_changing_a_looked_up_row_leaves_the_original(
+        self, local_session, strategy
+    ):
+        registry = FixtureRegistry()
+
+        def clones() -> list[Any]:
+            clone = cast(_Keyed, registry.obj("keyed", "ident", 1))
+            clone.ident = 2
+            return [clone]
+
+        _register(registry, "keyed", [_Keyed(ident=1, label="x")])
+        registry.register(clones, depends_on=["keyed"])
+
+        await load_fixtures(local_session, registry, "clones", strategy=strategy)
+
+        rows = await _rows(local_session, _Keyed, "ident")
+        assert {ident: row.label for ident, row in rows.items()} == {1: "x", 2: "x"}
+
+    @pytest.mark.anyio
+    async def test_lookup_reads_server_defaults_and_hook_changes(self, local_session):
+        seen: list[Any] = []
+
+        def hook(session, rows):
+            seen.append(registry.field("stamped", "id", 1, field="updated_at"))
+            rows[0].label = "from hook"
+
+        def keyed() -> list[Any]:
+            label = registry.field("stamped", "id", 1, field="label")
+            return [_Keyed(ident=1, label=label)]
+
+        registry = FixtureRegistry()
+        _register(registry, "stamped", [_Stamped(id=1)], after_load=hook)
+        registry.register(keyed, depends_on=["stamped"])
+
+        result = await load_fixtures(
+            local_session, registry, "keyed", strategy=LoadStrategy.INSERT
+        )
+
+        assert seen[0] is not None
+        assert cast(_Keyed, result["keyed"][0]).label == "from hook"
+
+
+class TestRelationshipsSetOnRows:
+    """A relationship that would leave its foreign key empty is rejected."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    @pytest.mark.parametrize(
+        ("build", "message"),
+        [
+            (lambda: _user("alice", role=_role("admin")), "User.role is set but"),
+            (
+                lambda: Role(id=_ADMIN_ID, name="admin", users=[_user("alice")]),
+                "Role.users is set but",
+            ),
+        ],
+        ids=["many-to-one", "one-to-many"],
+    )
+    async def test_missing_foreign_key_raises_before_writing(
+        self, db_session, strategy, build, message
+    ):
+        with pytest.raises(ValueError, match=message):
+            await _load(db_session, "rows", [build()], strategy)
+
+        assert await RoleCrud.count(db_session) == 0
+        assert await UserCrud.count(db_session) == 0
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_write_only_relationship(self, local_session, strategy):
+        owner = _Owner(id=1)
+        owner.pets.add(_Pet(id=1))
+
+        with pytest.raises(ValueError, match="_Owner.pets is set but"):
+            await _load(local_session, "owners", [owner], strategy)
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_accepted_with_the_foreign_key(self, db_session, strategy):
+        admin = _role("admin")
+        alice = _user("alice", role=admin, role_id=admin.id)
+
+        [_, user] = await _load(db_session, "rows", [admin, alice], strategy)
+
+        assert cast(User, user).role_id == admin.id
+
+    @pytest.mark.anyio
+    async def test_rows_already_in_the_session_can_be_loaded_again(self, db_session):
+        """SKIP_EXISTING adds joined-table rows to the session."""
+        rows = [_challenge(uuid.uuid4(), "c", "easy")]
+
+        first = await _load(db_session, "c", rows, LoadStrategy.SKIP_EXISTING)
+        second = await _load(db_session, "c", rows, LoadStrategy.SKIP_EXISTING)
+
+        assert (len(first), len(second)) == (1, 0)
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_empty_relationships_are_accepted(self, db_session, strategy):
+        rows = [Role(id=_ADMIN_ID, name="admin", users=[]), _user("alice", role=None)]
+
+        assert len(await _load(db_session, "rows", rows, strategy)) == 2
+
+
+class TestAfterLoad:
+    """after_load hooks run on the loaded rows, inside the fixture's transaction."""
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_receives_the_returned_rows(self, db_session, strategy):
+        calls: list[Any] = []
+
+        async def hook(session, rows):
+            calls.append((session, rows))
+
+        registry = FixtureRegistry()
+        _register(registry, "roles", [_role("a"), _role("b")], after_load=hook)
+
+        result = await load_fixtures(db_session, registry, "roles", strategy=strategy)
+
+        [(session, rows)] = calls
+        assert session is db_session
+        assert len(rows) == 2
+        assert all(a is b for a, b in zip(rows, result["roles"], strict=True))
+
+    @pytest.mark.anyio
+    async def test_skip_existing_passes_new_rows_only(self, db_session):
+        seen: list[list[str]] = []
+        old, new = _role("old"), _role("new")
+        await _load(db_session, "roles", [old])
+        registry = FixtureRegistry()
+        _register(
+            registry,
+            "roles",
+            [old, new],
+            after_load=lambda _, rows: seen.append([r.name for r in rows]),
+        )
+
+        for _ in range(2):
+            await load_fixtures(
+                db_session, registry, "roles", strategy=LoadStrategy.SKIP_EXISTING
+            )
+
+        assert seen == [["new"]]
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("strategy", list(LoadStrategy))
+    async def test_each_variant_gets_its_own_rows(self, db_session, strategy):
+        """Also when the variants mix models, which are written grouped."""
+        seen: dict[str, list[str]] = {}
+
+        def hook(key):
+            return lambda _, rows: seen.update(
+                {key: [getattr(r, "name", None) or r.username for r in rows]}
+            )
+
+        registry = FixtureRegistry()
+        _register(registry, "rows", [_role("r1"), _user("u1")], after_load=hook("base"))
+        _register(
+            registry,
+            "rows",
+            [_role("r2"), _user("u2")],
+            contexts=["testing"],
+            after_load=hook("testing"),
+        )
+        merged = FixtureRegistry()
+        merged.include_registry(registry)
+
+        await load_fixtures_by_context(db_session, merged, "testing", strategy=strategy)
+
+        assert seen == {"base": ["r1", "u1"], "testing": ["r2", "u2"]}
+
+    @pytest.mark.anyio
+    async def test_failure_rolls_back_only_its_fixture(self, local_session):
+        def fail(session, rows):
+            raise RuntimeError("upload failed")
+
+        registry = FixtureRegistry()
+        _register(registry, "people", [_Person(id=1, full_name="kept")])
+        _register(
+            registry,
+            "keyed",
+            [_Keyed(ident=1, label="dropped")],
+            depends_on=["people"],
+            after_load=fail,
+        )
+
+        with pytest.raises(RuntimeError, match="upload failed"):
+            await load_fixtures(local_session, registry, "keyed")
+
+        assert list(await _rows(local_session, _Person, "id")) == [1]
+        assert await _rows(local_session, _Keyed, "ident") == {}
+
+    @pytest.mark.anyio
+    async def test_changes_made_by_the_hook_are_saved(self, local_session):
+        """The UPDATE expires ``updated_at``, which is read back."""
+
+        def hook(session, rows):
+            rows[0].label = "from hook"
+
+        registry = FixtureRegistry()
+        _register(registry, "stamped", [_Stamped(id=1)], after_load=hook)
+
+        result = await load_fixtures(local_session, registry, "stamped")
+
+        row = cast(_Stamped, result["stamped"][0])
+        assert row.label == "from hook"
+        assert row.updated_at is not None
+        names = await local_session.execute(text("SELECT name FROM _test_stamped"))
+        assert names.scalars().all() == ["from hook"]
+
+    @pytest.mark.anyio
+    async def test_hook_may_roll_back_a_savepoint(self, local_session):
+        """A rollback expires the rows, primary key included."""
+
+        async def hook(session, rows):
+            with pytest.raises(RuntimeError):
+                async with session.begin_nested():
+                    rows[0].label = "undone"
+                    await session.flush()
+                    raise RuntimeError
+
+        registry = FixtureRegistry()
+        _register(registry, "keyed", [_Keyed(ident=1, label="seed")], after_load=hook)
+
+        result = await load_fixtures(local_session, registry, "keyed")
+
+        assert cast(_Keyed, result["keyed"][0]).label == "seed"
+
+    @pytest.mark.anyio
+    async def test_run_hooks_false_skips_them(self, db_session):
+        seen: list[Any] = []
+        registry = FixtureRegistry()
+        _register(
+            registry,
+            "roles",
+            [_role("a")],
+            after_load=lambda _, rows: seen.append(rows),
+        )
+
+        await load_fixtures(db_session, registry, "roles", run_hooks=False)
+        await load_fixtures_by_context(
+            db_session, registry, Context.BASE, run_hooks=False
+        )
+
+        assert seen == []
 
 
 class TestDefaultValuesRows:

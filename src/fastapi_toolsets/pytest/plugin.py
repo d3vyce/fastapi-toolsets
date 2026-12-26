@@ -10,6 +10,8 @@ from sqlalchemy.orm import DeclarativeBase
 from ..fixtures import FixtureRegistry, LoadStrategy
 from ..fixtures.utils import _get_primary_key, _load_ordered, _refresh_loaded
 
+_LOOKUP_ROWS = "fastapi_toolsets.fixture_rows"
+
 
 def register_fixtures(
     registry: FixtureRegistry,
@@ -18,6 +20,7 @@ def register_fixtures(
     prefix: str = "fixture_",
     session_fixture: str = "db_session",
     strategy: LoadStrategy = LoadStrategy.MERGE,
+    run_hooks: bool = False,
 ) -> list[str]:
     """Register pytest fixtures from a FixtureRegistry.
 
@@ -30,6 +33,7 @@ def register_fixtures(
         prefix: Prefix for generated fixture names (default: "fixture_")
         session_fixture: Name of the db session fixture (default: "db_session")
         strategy: Loading strategy for fixtures (default: MERGE)
+        run_hooks: Call the fixtures' ``after_load`` hooks (default: False)
 
     Returns:
         List of created fixture names
@@ -65,6 +69,7 @@ def register_fixtures(
             fixture_name=name,
             dependencies=pytest_deps,
             strategy=strategy,
+            run_hooks=run_hooks,
         )
 
         # Apply pytest.fixture decorator
@@ -82,6 +87,7 @@ def _create_fixture_function(
     fixture_name: str,
     dependencies: list[str],
     strategy: LoadStrategy,
+    run_hooks: bool,
 ) -> Any:
     """Create a fixture function with the correct signature.
 
@@ -94,16 +100,24 @@ def _create_fixture_function(
 
     async def fixture_func(**kwargs: Any) -> Sequence[DeclarativeBase]:
         session: AsyncSession = kwargs[dependencies[0]]
-        result = (await _load_ordered(session, registry, [fixture_name], strategy))[
-            fixture_name
-        ]
+        # Names are loaded one by one: keep the rows for their dependents.
+        lookups = session.info.setdefault(_LOOKUP_ROWS, {})
+        results = await _load_ordered(
+            session,
+            registry,
+            [fixture_name],
+            strategy,
+            run_hooks=run_hooks,
+            lookup_rows=lookups,
+        )
+        result = results[fixture_name]
 
         if strategy is LoadStrategy.SKIP_EXISTING:
             # _load_ordered only returns newly-inserted rows for this
             # strategy (the CLI seeding contract). A test fixture should
             # still hand back the full, usable set including rows that
             # were already present, so top up with those.
-            declared = [d for v in variants for d in v.func()]
+            declared = [s.build() for v in variants for s in lookups[id(v)][1]]
             result_pks = {_get_primary_key(r) for r in result}
             missing = [
                 d
