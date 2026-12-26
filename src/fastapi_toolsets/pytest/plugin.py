@@ -10,6 +10,8 @@ from sqlalchemy.orm import DeclarativeBase
 from ..fixtures import FixtureRegistry, LoadStrategy
 from ..fixtures.utils import _get_primary_key, _load_ordered, _refresh_loaded
 
+_LOOKUP_ROWS = "fastapi_toolsets.fixture_rows"
+
 
 def register_fixtures(
     registry: FixtureRegistry,
@@ -98,8 +100,15 @@ def _create_fixture_function(
 
     async def fixture_func(**kwargs: Any) -> Sequence[DeclarativeBase]:
         session: AsyncSession = kwargs[dependencies[0]]
+        # Names are loaded one by one: keep the rows for their dependents.
+        lookups = session.info.setdefault(_LOOKUP_ROWS, {})
         results = await _load_ordered(
-            session, registry, [fixture_name], strategy, run_hooks=run_hooks
+            session,
+            registry,
+            [fixture_name],
+            strategy,
+            run_hooks=run_hooks,
+            lookup_rows=lookups,
         )
         result = results[fixture_name]
 
@@ -108,7 +117,7 @@ def _create_fixture_function(
             # strategy (the CLI seeding contract). A test fixture should
             # still hand back the full, usable set including rows that
             # were already present, so top up with those.
-            declared = [d for v in variants for d in v.func()]
+            declared = [s.build() for v in variants for s in lookups[id(v)][1]]
             result_pks = {_get_primary_key(r) for r in result}
             missing = [
                 d

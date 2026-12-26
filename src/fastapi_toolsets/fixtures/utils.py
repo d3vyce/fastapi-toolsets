@@ -3,6 +3,7 @@
 import inspect
 from collections.abc import Iterator
 from enum import Enum
+from itertools import chain
 from typing import Any, cast
 
 from sqlalchemy import Table, select
@@ -11,13 +12,20 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, selectinload
 from sqlalchemy.orm.exc import UnmappedColumnError
-from sqlalchemy.orm.interfaces import ExecutableOption, ORMOption
+from sqlalchemy.orm.interfaces import MANYTOONE, ExecutableOption, ORMOption
 
 from .._orm import is_expired
 from ..db import transaction
 from ..logger import get_logger
 from .enum import LoadStrategy
-from .registry import Fixture, FixtureRegistry, _normalize_contexts
+from .registry import (
+    Fixture,
+    FixtureRegistry,
+    LookupRows,
+    _lookups_in,
+    _normalize_contexts,
+    _Snapshot,
+)
 
 logger = get_logger()
 
@@ -162,11 +170,10 @@ async def _batch_merge(
         own_col_keys = {col.key for col in table.columns}
         non_pk_cols = [k for k in own_col_keys if k not in pk_names_set]
 
-        stmt = pg_insert(table).values(group_dicts)
-
         inserted_keys = set(group_dicts[0])
         update_cols = [col for col in non_pk_cols if col in inserted_keys]
 
+        stmt = pg_insert(table).values(group_dicts)
         if update_cols:
             stmt = stmt.on_conflict_do_update(
                 index_elements=pk_names,
@@ -195,6 +202,7 @@ async def _batch_skip_existing(
         return loaded
 
     mapper = model_cls.__mapper__
+    table = cast(Table, model_cls.__table__)
     pk_names = [col.name for col in mapper.primary_key]
 
     no_pk: list[DeclarativeBase] = []
@@ -210,7 +218,7 @@ async def _batch_skip_existing(
     if no_pk:
         no_pk_dicts = [_instance_to_dict_for_cls(i, model_cls) for i in no_pk]
         for group_dicts, group_instances in _group_by_column_set(no_pk_dicts, no_pk):
-            stmt = pg_insert(cast(Table, model_cls.__table__)).returning(
+            stmt = pg_insert(table).returning(
                 *mapper.primary_key, sort_by_parameter_order=True
             )
             result = await session.execute(stmt, group_dicts)
@@ -223,7 +231,7 @@ async def _batch_skip_existing(
         with_pk_dicts = [_instance_to_dict_for_cls(i, model_cls) for i in with_pk]
         for group_dicts, group_insts in _group_by_column_set(with_pk_dicts, with_pk):
             stmt = (
-                pg_insert(cast(Table, model_cls.__table__))
+                pg_insert(table)
                 .values(group_dicts)
                 .on_conflict_do_nothing(index_elements=pk_names)
             )
@@ -327,9 +335,11 @@ async def _load_ordered(
     contexts: tuple[str, ...] | None = None,
     *,
     run_hooks: bool = True,
+    lookup_rows: LookupRows | None = None,
 ) -> dict[str, list[DeclarativeBase]]:
     """Load fixtures in order using batch Core INSERT statements."""
     results: dict[str, list[DeclarativeBase]] = {}
+    lookups: LookupRows = {} if lookup_rows is None else lookup_rows
 
     def build(name: str) -> list[tuple[Fixture, list[DeclarativeBase]]]:
         variants = (
@@ -337,15 +347,20 @@ async def _load_ordered(
             if contexts is not None
             else registry.get_variants(name)
         )
-        return [(v, list(v.func())) for v in variants]
+        with _lookups_in(lookups):
+            built = [(v, list(v.func())) for v in variants]
+        for variant, rows in built:
+            if strategy is LoadStrategy.MERGE:
+                _require_primary_keys(name, rows)
+            _require_foreign_keys(name, rows, strategy)
+            lookups[id(variant)] = (variant, [_Snapshot(row) for row in rows])
+        return built
 
     # MERGE checks every fixture before any write. The other strategies build
     # each fixture after its dependencies, which may read their generated keys.
     prebuilt: dict[str, list[tuple[Fixture, list[DeclarativeBase]]]] = {}
     if strategy is LoadStrategy.MERGE:
         prebuilt = {name: build(name) for name in ordered_names}
-        for name, built in prebuilt.items():
-            _require_primary_keys(name, [inst for _, rows in built for inst in rows])
 
     for name in ordered_names:
         built = prebuilt[name] if name in prebuilt else build(name)
@@ -376,21 +391,31 @@ async def _load_ordered(
 
             # The reload returns new objects in the order of *written*.
             reloaded = {id(old): new for old, new in zip(written, loaded)}
-            kept_rows = [
-                [reloaded[id(row)] for row in rows if id(row) in reloaded]
-                for _, rows in built
+            pairs = [
+                [
+                    (snapshot, reloaded[id(row)])
+                    for snapshot, row in zip(lookups[id(variant)][1], rows)
+                    if id(row) in reloaded
+                ]
+                for variant, rows in built
             ]
+            for snapshot, row in chain.from_iterable(pairs):
+                snapshot.update_columns(row)
+
             hooks = [
-                (variant.after_load, kept)
-                for (variant, _), kept in zip(built, kept_rows)
+                (variant.after_load, [row for _, row in kept])
+                for (variant, _), kept in zip(built, pairs)
                 if run_hooks and variant.after_load and kept
             ]
             if hooks:
-                for hook, hook_rows in hooks:
-                    outcome = hook(session, hook_rows)
-                    if inspect.isawaitable(outcome):
-                        await outcome
+                with _lookups_in(lookups):
+                    for hook, hook_rows in hooks:
+                        outcome = hook(session, hook_rows)
+                        if inspect.isawaitable(outcome):
+                            await outcome
                 await _refresh_expired(session, loaded)
+                for snapshot, row in chain.from_iterable(pairs):
+                    snapshot.update_columns(row)
 
         results[name] = loaded
         logger.info("Loaded fixture '%s': %d %s(s)", name, len(loaded), model_name)
@@ -407,6 +432,40 @@ def _require_primary_keys(name: str, instances: list[DeclarativeBase]) -> None:
                 "primary key set. LoadStrategy.MERGE needs a primary key on every "
                 "instance: set the keys or use LoadStrategy.INSERT."
             )
+
+
+def _require_foreign_keys(
+    name: str, instances: list[DeclarativeBase], strategy: LoadStrategy
+) -> None:
+    """Raise ``ValueError`` if a relationship is set without its foreign key."""
+    for instance in instances:
+        state = sa_inspect(instance)
+        # Rows of an earlier load carry the relationships that were reloaded.
+        if not state.transient:
+            continue
+        # This path goes through the unit of work, which fills the foreign keys.
+        if (
+            strategy is LoadStrategy.SKIP_EXISTING
+            and len(_get_table_chain(type(instance))) > 1
+        ):
+            continue
+        for rel in state.mapper.relationships:
+            if rel.viewonly or rel.secondary is not None:
+                continue
+            for related in state.attrs[rel.key].history.added:
+                if related is None:
+                    continue
+                holder = instance if rel.direction is MANYTOONE else related
+                for _, column in rel.synchronize_pairs:
+                    key = _attr_key(type(holder), column)
+                    if key is None or getattr(holder, key) is not None:
+                        continue
+                    raise ValueError(
+                        f"Fixture '{name}': {type(instance).__name__}.{rel.key} is "
+                        f"set but {type(holder).__name__}.{key} is not. Fixtures "
+                        "only write columns: set the foreign key, and return the "
+                        "related rows from a fixture."
+                    )
 
 
 def _get_primary_key(instance: DeclarativeBase) -> Any | None:

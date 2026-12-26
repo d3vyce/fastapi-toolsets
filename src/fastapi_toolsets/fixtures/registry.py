@@ -1,10 +1,13 @@
 """Fixture system with dependency management and context support."""
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Generator, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, cast
 
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase
 
@@ -35,6 +38,62 @@ class Fixture:
     depends_on: list[str] = field(default_factory=list)
     contexts: list[str] = field(default_factory=lambda: [Context.BASE])
     after_load: AfterLoad | None = None
+
+
+class _Snapshot:
+    """The attributes of a fixture row, copied so that lookups cannot change it."""
+
+    def __init__(self, row: DeclarativeBase) -> None:
+        self.model = type(row)
+        self.values = dict(sa_inspect(row).dict)
+        self.values.pop("_sa_instance_state", None)
+
+    def update_columns(self, row: DeclarativeBase) -> None:
+        """Take the column values *row* has in the database."""
+        state = sa_inspect(row)
+        for prop in state.mapper.column_attrs:
+            if prop.key in state.dict:
+                self.values[prop.key] = state.dict[prop.key]
+
+    def get(self, attr_name: str) -> Any:
+        """Read one attribute, building the row only if it was not copied."""
+        if attr_name in self.values:
+            return self.values[attr_name]
+        return getattr(self.build(), attr_name)
+
+    def build(self) -> DeclarativeBase:
+        """Return a new transient instance with the copied attributes."""
+        instance = sa_inspect(self.model).class_manager.new_instance()
+        sa_inspect(instance).dict.update(self.values)
+        return instance
+
+
+# Rows of each variant, keyed by the variant's id. The variant is stored too, so
+# that its id is not reused.
+LookupRows = dict[int, tuple[Fixture, list[_Snapshot]]]
+
+_lookup_rows: ContextVar[LookupRows | None] = ContextVar("lookup_rows", default=None)
+
+
+@contextmanager
+def _lookups_in(rows: LookupRows) -> Generator[None, None, None]:
+    """Make registry lookups read *rows* inside the block."""
+    token = _lookup_rows.set(rows)
+    try:
+        yield
+    finally:
+        _lookup_rows.reset(token)
+
+
+def _find_rows(
+    variant: Fixture, attr_name: str, value: Any
+) -> Iterator[DeclarativeBase]:
+    """The variant's rows matching *value*, from the current load if it has them."""
+    entry = (_lookup_rows.get() or {}).get(id(variant))
+    if entry is None:
+        yield from (r for r in variant.func() if getattr(r, attr_name) == value)
+    else:
+        yield from (s.build() for s in entry[1] if s.get(attr_name) == value)
 
 
 class FixtureRegistry:
@@ -269,6 +328,9 @@ class FixtureRegistry:
     def obj(self, name: str, attr_name: str, value: Any) -> DeclarativeBase:
         """Get a model instance from a registered fixture by attribute value.
 
+        During a load, this returns a copy of the row as it was loaded, with
+        its generated values.
+
         Args:
             name: Fixture name to look up.
             attr_name: Name of the attribute to match against.
@@ -281,11 +343,13 @@ class FixtureRegistry:
             KeyError: If no fixture named *name* is registered.
             StopIteration: If no matching object is found.
         """
-        instances = (
-            obj for variant in self.get_variants(name) for obj in variant.func()
+        matches = (
+            obj
+            for variant in self.get_variants(name)
+            for obj in _find_rows(variant, attr_name, value)
         )
         try:
-            return next(obj for obj in instances if getattr(obj, attr_name) == value)
+            return next(matches)
         except StopIteration:
             raise StopIteration(
                 f"No object with {attr_name}={value} found in fixture '{name}'"
